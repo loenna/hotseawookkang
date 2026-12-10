@@ -149,6 +149,19 @@ func _show_results() -> void:
 		result_text_label.text = "연속 성공 0회\n첫 선택의 정답 확률은 50%였습니다."
 	else:
 		result_text_label.text = "연속 성공  %d회\n마지막 누적 성공 확률  %s" % [successful_rounds, _format_probability()]
+	_send_result_to_site()
+
+
+func _send_result_to_site() -> void:
+	if not OS.has_feature("web"):
+		return
+	var probability := pow(0.5, successful_rounds) * 100.0
+	var result := {
+		"type": "luck-proof-result",
+		"streak": successful_rounds,
+		"probability": probability,
+	}
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin);" % JSON.stringify(result))
 
 
 func _format_probability() -> String:

@@ -16,8 +16,8 @@ The Web preset exports SHRIMP SHOT to `site/games/shrimp-shot/`. Thread support 
 
 The Godot HUD uses the bundled Noto Sans KR font at `games/shrimp-shot/fonts/NotoSansKR-VF.ttf` so Korean text renders in browser builds. Its SIL Open Font License is included beside it as `games/shrimp-shot/fonts/OFL.txt`.
 
-### Firebase accounts and leaderboard (deferred)
-Firebase sign-in and score saving are postponed. The current website does not load the Firebase client script. Existing setup notes, client code, and Firestore rules are scaffolding for a later milestone; see [FIREBASE_SETUP.md](FIREBASE_SETUP.md).
+### Firebase accounts and leaderboards
+The portal includes Google sign-in, nickname setup, and separate top-ten lists for SHRIMP SHOT and the luck game. SHRIMP SHOT saves a player's best score; the luck game saves the best consecutive streak and its cumulative probability. Firebase project setup instructions are in [FIREBASE_SETUP.md](FIREBASE_SETUP.md). The browser sends results directly to Firestore, so trusted server-side score verification is not included.
 
 To rebuild after changing the game, open `games/shrimp-shot/` in Godot 4.7.2 and export the `Web` preset, or run:
 
