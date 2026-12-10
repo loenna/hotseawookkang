@@ -146,7 +146,7 @@ func _start_game() -> void:
 func _show_results() -> void:
 	result_panel.visible = true
 	if successful_rounds == 0:
-		result_text_label.text = "연속 성공 0회\n첫 선택의 정답 확률은 50%였습니다."
+		result_text_label.text = "연속 성공 0회\n첫 선택의 정답 확률은 50.0000%였습니다."
 	else:
 		result_text_label.text = "연속 성공  %d회\n마지막 누적 성공 확률  %s" % [successful_rounds, _format_probability()]
 	_send_result_to_site()
@@ -166,9 +166,7 @@ func _send_result_to_site() -> void:
 
 func _format_probability() -> String:
 	var percentage := pow(0.5, successful_rounds) * 100.0
-	if percentage < 0.01:
-		return "0.01% 미만"
-	return "%.2f%%" % percentage
+	return "%.4f%%" % percentage
 
 
 func _update_hud() -> void:
@@ -176,7 +174,7 @@ func _update_hud() -> void:
 		return
 	streak_label.text = "연속 성공  %d회" % successful_rounds
 	if successful_rounds == 0:
-		chance_label.text = "첫 선택 정답 확률  50%"
+		chance_label.text = "첫 선택 정답 확률  50.0000%"
 	else:
 		chance_label.text = "누적 성공 확률  %s" % _format_probability()
 
@@ -211,7 +209,7 @@ func _build_ui() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(spacer)
-	chance_label = _make_label("첫 선택 정답 확률  50%", 16, Color(0.28, 0.38, 0.31))
+	chance_label = _make_label("첫 선택 정답 확률  50.0000%", 16, Color(0.28, 0.38, 0.31))
 	chance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_bar.add_child(chance_label)
 

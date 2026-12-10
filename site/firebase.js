@@ -73,7 +73,7 @@ function formatProbability(savedProbability, streak) {
 	const probability = Number.isFinite(Number(savedProbability))
 		? Number(savedProbability)
 		: Math.pow(0.5, Number(streak) || 0) * 100;
-	return probability < 0.01 ? "<0.01" : probability.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+	return probability.toLocaleString("ko-KR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 }
 
 function renderActiveRanking() {
