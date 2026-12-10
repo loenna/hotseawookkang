@@ -1,4 +1,5 @@
-godot/.godot/
-godot/.mono/
+games/shrimp-shot/.godot/
+games/shrimp-shot/.mono/
+games/luck-proof/.godot/
 .DS_Store
 Thumbs.db
