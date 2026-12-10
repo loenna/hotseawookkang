@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /players/{playerId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && request.auth.uid == playerId
+        && validProfile()
+        && request.resource.data.bestScore == 0
+        && request.resource.data.createdAt == request.time;
+      allow update: if request.auth != null
+        && request.auth.uid == playerId
+        && validProfile()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.bestScore >= resource.data.bestScore;
+      allow delete: if false;
+
+      function validProfile() {
+        return request.resource.data.keys().hasOnly([
+            'nickname', 'bestScore', 'normalHits', 'bagsCompleted',
+            'timeShrimpHits', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() >= 2
+          && request.resource.data.nickname.size() <= 16
+          && request.resource.data.bestScore is int
+          && request.resource.data.bestScore >= 0
+          && request.resource.data.normalHits is int
+          && request.resource.data.normalHits >= 0
+          && request.resource.data.bagsCompleted is int
+          && request.resource.data.bagsCompleted >= 0
+          && request.resource.data.timeShrimpHits is int
+          && request.resource.data.timeShrimpHits >= 0
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+      }
+    }
+  }
+}

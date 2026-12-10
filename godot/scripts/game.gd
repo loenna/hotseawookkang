@@ -523,6 +523,19 @@ func _show_results() -> void:
 	aim_marker.visible = false
 	result_panel.visible = true
 	result_text_label.text = "점수  %d\n일반 새우깡  %d개\n완성한 봉지  %d개\nTIME SHRIMP  %d개" % [score, normal_hits, bags_completed, time_shrimp_hits]
+	_send_result_to_site()
+
+func _send_result_to_site() -> void:
+	if not OS.has_feature("web"):
+		return
+	var result := {
+		"type": "shrimp-shot-result",
+		"score": score,
+		"normalHits": normal_hits,
+		"bagsCompleted": bags_completed,
+		"timeShrimpHits": time_shrimp_hits,
+	}
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin);" % JSON.stringify(result))
 
 func _restart_round() -> void:
 	for shot in active_shots:
