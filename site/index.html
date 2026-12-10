@@ -23,7 +23,8 @@
     @media(max-width:760px){.shell{width:min(100% - 28px,600px)}.topbar{height:auto;min-height:72px;gap:12px;flex-wrap:wrap;padding:13px 0}.brand-mark{width:35px;height:35px}.brand-name{font-size:16px}.brand-sub{font-size:8px}.tabs{gap:2px;padding:4px}.tab{padding:9px 12px;font-size:11px}.topbar{align-items:center}.topbar .tabs{width:100%;justify-content:space-between}.topbar .tab{flex:1}.hero{min-height:0;padding:31px 23px 25px;grid-template-columns:1fr;gap:4px;border-radius:18px}.hero h1{font-size:clamp(34px,9vw,48px);letter-spacing:-1.8px}.hero p{font-size:12px}.hero-art{min-height:175px}.hero-copy h1{font-size:clamp(34px,9vw,48px)}.hero-art{min-height:220px}.snack-bag-image{width:min(100%,240px);height:230px}.section-head{align-items:start;flex-direction:column;gap:7px;margin-top:34px}.section-head h2{font-size:21px}.section-head p{font-size:11px}.welcome-grid,.account-grid,.leaderboard-columns{grid-template-columns:1fr;gap:10px}.welcome-card{padding:20px}.welcome-card h3{font-size:16px}.welcome-card p{font-size:11px}.quick-card{padding:16px}.account-card,.ranking-card{padding:19px}.leaderboard-columns{gap:8px}.page-intro{padding-top:18px}.page-intro h1{font-size:32px}.page-intro p{font-size:12px}.guest-card{min-height:280px;padding:24px 20px;grid-template-columns:1fr;gap:17px}.guest-illustration{width:70px;height:70px;border-radius:22px;font-size:34px}.guest-card h2{font-size:20px}.guest-card p{font-size:12px}.game-grid{grid-template-columns:1fr}.game-art{min-height:155px}.game-player{padding:10px}.game-layout{grid-template-columns:1fr}.player-ranking{padding:15px}.player-ranking .leaderboard-list{grid-template-columns:1fr 1fr}.frame-wrap{aspect-ratio:4/4.2;min-height:390px}.game-frame{min-height:390px}.player-toolbar{align-items:flex-start}.small-button{font-size:9px;padding:0 8px}.site-footer{margin-top:38px;align-items:flex-start;flex-direction:column;gap:8px}.footer-mark{margin-left:0}}
     @media(min-width:761px){.topbar{position:relative}.topbar .tabs{position:absolute;left:50%;transform:translateX(-50%)}}
     .hero:after{content:none}.hero-copy h1{margin:0;color:#f5c96d}.hero-art{min-height:280px}.snack-bag-image{display:block;width:min(100%,320px);height:300px;object-fit:contain;filter:drop-shadow(0 18px 17px rgba(5,17,13,.25))}
-    @media(max-width:760px){.hero-art{min-height:220px}.snack-bag-image{width:min(100%,240px);height:230px}}  </style>
+    @media(max-width:760px){.hero-art{min-height:220px}.snack-bag-image{width:min(100%,240px);height:230px}}    .leaderboard-columns.single-ranking{grid-template-columns:1fr}
+  </style>
 </head>
 <body>
   <header class="topbar shell">
@@ -51,13 +52,12 @@
         <div class="hero-art"><img class="snack-bag-image" src="images/shrimp-bag.png" alt="새우깡 과자 봉지"></div>
       </div>
 
-      <div class="section-head"><div><span class="section-label">WELCOME</span><h2>매새깡.GG에 오신 걸 환영합니다</h2></div><p>새로운 게임과 기능을 하나씩 더해갈게요.</p></div>
-      <div class="welcome-grid">
-        <article class="welcome-card"><div><h3>첫 번째 게임, SHRIMP SHOT</h3><p>새우깡을 조준해 봉지에 넣어보세요. PC와 휴대폰 브라우저에서 바로 즐길 수 있습니다.</p><button class="button button-dark" type="button" data-show-tab="games" style="margin-top:14px">게임 목록 보기 <span aria-hidden="true">→</span></button></div><span class="welcome-icon" aria-hidden="true">🎯</span></article>
+      <div class="section-head"><div><span class="section-label">WELCOME</span><h2>매새깡.GG에 오신 걸 환영합니다</h2></div><p>미니 게임에 도전하고 기록을 비교해 보세요.</p></div>
+      <div class="welcome-grid" style="grid-template-columns:1fr">
         <article class="quick-card"><span class="quick-symbol" aria-hidden="true">✎</span><div><h3>방명록</h3><p>방명록은 준비 중입니다.<br>조금만 기다려 주세요.</p></div><span class="quick-arrow" aria-hidden="true">→</span></article>
       </div>
 
-      <div class="section-head"><div><span class="section-label">PLAYER PROFILE</span><h2>계정과 랭킹</h2></div><p>게임 기록을 저장하고 두 게임의 최고 기록을 비교해 보세요.</p></div>
+      <div class="section-head"><div><span class="section-label">PLAYER PROFILE</span><h2>계정과 랭킹</h2></div><p>미니 게임 기록을 저장하고 다른 플레이어와 비교해 보세요.</p></div>
       <div class="account-grid">
         <article class="account-card" aria-labelledby="accountTitle">
           <h3 id="accountTitle">플레이어 계정</h3>
@@ -67,14 +67,13 @@
             <label for="nicknameInput">랭킹에 표시할 닉네임 (2~16자)</label>
             <div class="nickname-row"><input id="nicknameInput" name="nickname" minlength="2" maxlength="16" autocomplete="nickname" placeholder="닉네임을 입력하세요" required><button class="button button-primary" type="submit">닉네임 저장</button></div>
           </form>
-          <p id="rankMessage" class="account-message" aria-live="polite">로그인하면 SHRIMP SHOT 점수와 운빨 기록을 저장할 수 있습니다.</p>
+          <p id="rankMessage" class="account-message" aria-live="polite">로그인하면 미니 게임 기록을 저장할 수 있습니다.</p>
         </article>
         <article class="ranking-card" aria-labelledby="rankingTitle">
-          <h3 id="rankingTitle">최고 기록 TOP 10</h3>
-          <p>닉네임과 게임 기록만 공개됩니다.</p>
-          <div class="leaderboard-columns">
-            <section class="leaderboard-block" aria-labelledby="shrimpRankTitle"><h4 id="shrimpRankTitle">🍤 SHRIMP SHOT</h4><ol class="leaderboard-list" id="shrimpLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol></section>
-            <section class="leaderboard-block" aria-labelledby="luckRankTitle"><h4 id="luckRankTitle">🐶 운빨 도전</h4><ol class="leaderboard-list" id="luckLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol></section>
+          <h3 id="rankingTitle">미니 게임 TOP 10</h3>
+          <p>닉네임과 미니 게임 최고 기록이 표시됩니다.</p>
+          <div class="leaderboard-columns single-ranking">
+            <section class="leaderboard-block" aria-labelledby="luckRankTitle"><h4 id="luckRankTitle">🐶 미니 게임</h4><ol class="leaderboard-list" id="luckLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol></section>
           </div>
           <p id="rankFootMessage" class="rank-foot" aria-live="polite"></p>
         </article>
@@ -90,11 +89,7 @@
       <div class="page-intro"><div class="eyebrow"><span class="eyebrow-dot"></span> PICK A GAME</div><h1>미니게임</h1><p>매새깡.GG에서 즐길 수 있는 게임을 모아두었습니다.</p></div>
       <div class="game-grid" aria-label="게임 목록">
         <article class="game-card">
-          <div class="game-art" aria-hidden="true"><span class="game-art-code">MSK · ARCADE 001</span><span class="game-art-sticker">🍤</span><span class="game-art-time">60 SEC CHALLENGE</span></div>
-          <div class="game-info"><div class="game-tags"><span class="game-tag">3D ARCADE</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">TIME ATTACK</span></div><h2>SHRIMP SHOT</h2><p>새우깡을 드래그로 조준하고 봉지 안으로 발사해 최고 점수에 도전하세요.</p><button class="button button-dark" type="button" data-launch-game data-game="shrimp" data-src="./games/shrimp-shot/" data-title="SHRIMP SHOT">게임 실행 <span aria-hidden="true">↗</span></button></div>
-        </article>
-        <article class="game-card">
-          <div class="game-art luck-art" aria-hidden="true"><span class="game-art-code">MSK · LUCK 002</span><span class="game-art-sticker">🐶</span><span class="game-art-time">HOW LUCKY ARE YOU?</span></div>
+          <div class="game-art luck-art" aria-hidden="true"><span class="game-art-code">MSK · LUCK 001</span><span class="game-art-sticker">🐶</span><span class="game-art-time">HOW LUCKY ARE YOU?</span></div>
           <div class="game-info"><div class="game-tags"><span class="game-tag">2D LUCK GAME</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">HIGH STREAK</span></div><h2>너의 운빨을 증명해라</h2><p>두 컵 중 간식이 든 컵을 골라보세요. 연속으로 맞힐수록 누적 확률이 낮아집니다.</p><button class="button button-dark" type="button" data-launch-game data-game="luck" data-src="./games/luck-proof/" data-title="너의 운빨을 증명해라">게임 실행 <span aria-hidden="true">↗</span></button></div>
         </article>
       </div>
@@ -104,10 +99,10 @@
           <div class="game-main">
             <div class="player-toolbar"><h2 id="playerTitle">게임</h2><div class="player-actions"><button class="small-button" id="fullscreenButton" type="button">크게 보기</button><button class="small-button" id="closeGameButton" type="button">닫기</button></div></div>
             <div class="frame-wrap"><iframe class="game-frame" id="gameFrame" title="미니게임 화면" allow="fullscreen; gamepad" loading="lazy"></iframe></div>
-            <p class="player-note">화면을 드래그해 조준하고 손가락이나 마우스를 놓아 발사하세요.</p>
+            <p class="player-note">게임 안내에 따라 화면을 터치하거나 클릭해 플레이하세요.</p>
           </div>
           <aside class="player-ranking" aria-label="현재 게임 랭킹">
-            <div class="player-ranking-head"><span class="player-ranking-kicker">TOP 10 · LIVE</span><h3 id="activeRankTitle">SHRIMP SHOT 랭킹</h3></div>
+            <div class="player-ranking-head"><span class="player-ranking-kicker">TOP 10 · LIVE</span><h3 id="activeRankTitle">미니 게임 랭킹</h3></div>
             <ol class="leaderboard-list" id="activeLeaderboard"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol>
             <p class="player-rank-note">현재 플레이 중인 게임의 최고 기록입니다.</p>
           </aside>
@@ -148,7 +143,7 @@
         playerTitle.textContent = button.dataset.title;
         gamePlayer.dataset.game = button.dataset.game;
         gameFrame.dataset.game = button.dataset.game;
-        document.querySelector("#activeRankTitle").textContent = button.dataset.game === "luck" ? "운빨 도전 랭킹" : "SHRIMP SHOT 랭킹";
+        document.querySelector("#activeRankTitle").textContent = "미니 게임 랭킹";
         window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: button.dataset.game } }));
         gameFrame.title = `${button.dataset.title} 게임 화면`;
         gameFrame.src = button.dataset.src;
@@ -166,5 +161,3 @@
   <script type="module" src="./firebase.js?v=3"></script>
 </body>
 </html>
-
-

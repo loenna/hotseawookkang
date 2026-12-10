@@ -30,12 +30,10 @@ const nicknameForm = document.querySelector("#nicknameForm");
 const nicknameInput = document.querySelector("#nicknameInput");
 const rankMessage = document.querySelector("#rankMessage");
 const rankFootMessage = document.querySelector("#rankFootMessage");
-const shrimpLeaderboard = document.querySelector("#shrimpLeaderboardList");
 const luckLeaderboard = document.querySelector("#luckLeaderboardList");
 const gameFrame = document.querySelector("#gameFrame");
 const activeRankTitle = document.querySelector("#activeRankTitle");
 const activeLeaderboard = document.querySelector("#activeLeaderboard");
-let shrimpRankingSnapshot = null;
 let luckRankingSnapshot = null;
 let activeGameKey = gameFrame.dataset.game || null;
 
@@ -78,36 +76,28 @@ function formatProbability(savedProbability, streak) {
 	return probability < 0.01 ? "<0.01" : probability.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 }
 
-function renderActiveRanking(gameKey) {
-	const isLuckGame = gameKey === "luck";
-	activeRankTitle.textContent = isLuckGame ? "운빨 도전 랭킹" : "SHRIMP SHOT 랭킹";
-	const snapshot = isLuckGame ? luckRankingSnapshot : shrimpRankingSnapshot;
-	if (!snapshot) {
+function renderActiveRanking() {
+	activeRankTitle.textContent = "운빨 도전 랭킹";
+	if (!luckRankingSnapshot) {
 		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
 		return;
 	}
-	if (isLuckGame) {
-		renderLeaderboard(activeLeaderboard, snapshot,
-			(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
-	} else {
-		renderLeaderboard(activeLeaderboard, snapshot,
-			(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`);
-	}
+	renderLeaderboard(activeLeaderboard, luckRankingSnapshot,
+		(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
-	activeGameKey = event.detail.game === "luck" ? "luck" : "shrimp";
-	renderActiveRanking(activeGameKey);
+	activeGameKey = event.detail.game === "luck" ? "luck" : null;
+	if (activeGameKey) renderActiveRanking();
 });
 
-if (activeGameKey) renderActiveRanking(activeGameKey);
+if (activeGameKey === "luck") renderActiveRanking();
 
 if (!firebaseConfigured) {
 	authStatus.textContent = "Firebase 설정값을 확인해 주세요.";
 	signInButton.disabled = true;
 	rankMessage.textContent = "site/firebase-config.js에 웹 앱 설정값을 입력하면 로그인을 사용할 수 있습니다.";
 	rankFootMessage.textContent = "Firebase 연결 설정이 필요합니다.";
-	showEmptyRanking(shrimpLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 	showEmptyRanking(luckLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 	showEmptyRanking(activeLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 } else {
@@ -119,12 +109,6 @@ if (!firebaseConfigured) {
 	let currentUser = null;
 	let hasProfile = false;
 
-	const shrimpQuery = query(
-		collection(db, "players"),
-		where("bestScore", ">", 0),
-		orderBy("bestScore", "desc"),
-		limit(10),
-	);
 	const luckQuery = query(
 		collection(db, "players"),
 		where("luckBestStreak", ">", 0),
@@ -132,28 +116,13 @@ if (!firebaseConfigured) {
 		limit(10),
 	);
 
-	onSnapshot(shrimpQuery,
-		(snapshot) => {
-			shrimpRankingSnapshot = snapshot;
-			renderLeaderboard(shrimpLeaderboard, snapshot,
-				(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`);
-			activeGameKey = gameFrame.dataset.game || null;
-			if (activeGameKey === "shrimp") renderActiveRanking("shrimp");
-		},
-		(error) => {
-			console.error("SHRIMP SHOT leaderboard read failed", error);
-			showEmptyRanking(shrimpLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
-			shrimpRankingSnapshot = null;
-			activeGameKey = gameFrame.dataset.game || null;
-			if (activeGameKey === "shrimp") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
-		});
 	onSnapshot(luckQuery,
 		(snapshot) => {
 			luckRankingSnapshot = snapshot;
 			renderLeaderboard(luckLeaderboard, snapshot,
 				(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
 			activeGameKey = gameFrame.dataset.game || null;
-			if (activeGameKey === "luck") renderActiveRanking("luck");
+			if (activeGameKey === "luck") renderActiveRanking();
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
@@ -222,7 +191,7 @@ if (!firebaseConfigured) {
 				});
 			}
 			hasProfile = true;
-			rankMessage.textContent = "닉네임이 저장되었습니다. 이제 두 게임의 기록이 저장됩니다.";
+			rankMessage.textContent = "닉네임이 저장되었습니다. 이제 운빨 도전 기록이 저장됩니다.";
 			nicknameForm.querySelector("button").textContent = "저장 완료";
 		} catch (error) {
 			console.error("Nickname save failed", error);
@@ -253,7 +222,7 @@ if (!firebaseConfigured) {
 				hasProfile = true;
 				nicknameInput.value = profile.data().nickname || "";
 				nicknameForm.querySelector("button").textContent = "닉네임 저장";
-				authStatus.textContent = "로그인됨 · SHRIMP SHOT과 운빨 기록 저장 가능";
+				authStatus.textContent = "로그인됨 · 운빨 도전 기록 저장 가능";
 			} else {
 				nicknameInput.value = "";
 			}
@@ -262,37 +231,6 @@ if (!firebaseConfigured) {
 			rankMessage.textContent = "프로필을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.";
 		}
 	});
-
-	async function saveShrimpResult(result) {
-		if (!currentUser || !hasProfile) {
-			rankMessage.textContent = !currentUser
-				? "게임 기록을 저장하려면 먼저 Google 로그인을 해 주세요."
-				: "게임 기록을 저장하려면 랭킹 닉네임을 먼저 저장해 주세요.";
-			return;
-		}
-		const score = Number(result.score);
-		if (!Number.isSafeInteger(score) || score <= 0) return;
-		const profileRef = doc(db, "players", currentUser.uid);
-		try {
-			const savedNewBest = await runTransaction(db, async (transaction) => {
-				const profile = await transaction.get(profileRef);
-				if (!profile.exists()) throw new Error("Player profile is missing");
-				if (score <= Number(profile.data().bestScore || 0)) return false;
-				transaction.update(profileRef, {
-					bestScore: score,
-					normalHits: Number(result.normalHits) || 0,
-					bagsCompleted: Number(result.bagsCompleted) || 0,
-					timeShrimpHits: Number(result.timeShrimpHits) || 0,
-					updatedAt: serverTimestamp(),
-				});
-				return true;
-			});
-			rankMessage.textContent = savedNewBest ? "SHRIMP SHOT 새 최고 점수를 저장했습니다!" : "SHRIMP SHOT 기록을 확인했습니다. 기존 최고 점수를 유지합니다.";
-		} catch (error) {
-			console.error("SHRIMP SHOT score save failed", error);
-			rankMessage.textContent = "SHRIMP SHOT 기록을 저장하지 못했습니다. Firestore 규칙을 확인해 주세요.";
-		}
-	}
 
 	async function saveLuckResult(result) {
 		if (!currentUser || !hasProfile) {
@@ -329,7 +267,6 @@ if (!firebaseConfigured) {
 
 	window.addEventListener("message", (event) => {
 		if (event.source !== gameFrame.contentWindow || event.origin !== window.location.origin) return;
-		if (event.data?.type === "shrimp-shot-result") void saveShrimpResult(event.data);
 		if (event.data?.type === "luck-proof-result") void saveLuckResult(event.data);
 	});
 }
