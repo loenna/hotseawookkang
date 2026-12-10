@@ -37,7 +37,7 @@ const activeRankTitle = document.querySelector("#activeRankTitle");
 const activeLeaderboard = document.querySelector("#activeLeaderboard");
 let shrimpRankingSnapshot = null;
 let luckRankingSnapshot = null;
-let activeGameKey = null;
+let activeGameKey = gameFrame.dataset.game || null;
 
 function showEmptyRanking(list, message) {
 	list.replaceChildren();
@@ -96,9 +96,11 @@ function renderActiveRanking(gameKey) {
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
-	activeGameKey = event.detail.game;
+	activeGameKey = event.detail.game === "luck" ? "luck" : "shrimp";
 	renderActiveRanking(activeGameKey);
 });
+
+if (activeGameKey) renderActiveRanking(activeGameKey);
 
 if (!firebaseConfigured) {
 	authStatus.textContent = "Firebase 설정값을 확인해 주세요.";
@@ -135,12 +137,14 @@ if (!firebaseConfigured) {
 			shrimpRankingSnapshot = snapshot;
 			renderLeaderboard(shrimpLeaderboard, snapshot,
 				(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`);
+			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "shrimp") renderActiveRanking("shrimp");
 		},
 		(error) => {
 			console.error("SHRIMP SHOT leaderboard read failed", error);
 			showEmptyRanking(shrimpLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
 			shrimpRankingSnapshot = null;
+			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "shrimp") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 	onSnapshot(luckQuery,
@@ -148,12 +152,14 @@ if (!firebaseConfigured) {
 			luckRankingSnapshot = snapshot;
 			renderLeaderboard(luckLeaderboard, snapshot,
 				(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
+			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") renderActiveRanking("luck");
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
 			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
 			luckRankingSnapshot = null;
+			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 

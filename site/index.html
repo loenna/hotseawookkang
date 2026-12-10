@@ -148,6 +148,8 @@
         gamePlayer.hidden = false;
         playerTitle.textContent = button.dataset.title;
         gamePlayer.dataset.game = button.dataset.game;
+        gameFrame.dataset.game = button.dataset.game;
+        document.querySelector("#activeRankTitle").textContent = button.dataset.game === "luck" ? "운빨 도전 랭킹" : "SHRIMP SHOT 랭킹";
         window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: button.dataset.game } }));
         gameFrame.title = `${button.dataset.title} 게임 화면`;
         gameFrame.src = button.dataset.src;
@@ -162,6 +164,6 @@
       if (gamePlayer.requestFullscreen) await gamePlayer.requestFullscreen();
     });
   </script>
-  <script type="module" src="./firebase.js"></script>
+  <script type="module" src="./firebase.js?v=3"></script>
 </body>
 </html>
