@@ -33,6 +33,11 @@ const rankFootMessage = document.querySelector("#rankFootMessage");
 const shrimpLeaderboard = document.querySelector("#shrimpLeaderboardList");
 const luckLeaderboard = document.querySelector("#luckLeaderboardList");
 const gameFrame = document.querySelector("#gameFrame");
+const activeRankTitle = document.querySelector("#activeRankTitle");
+const activeLeaderboard = document.querySelector("#activeLeaderboard");
+let shrimpRankingSnapshot = null;
+let luckRankingSnapshot = null;
+let activeGameKey = null;
 
 function showEmptyRanking(list, message) {
 	list.replaceChildren();
@@ -66,6 +71,35 @@ function renderLeaderboard(list, snapshot, formatRecord) {
 	});
 }
 
+function formatProbability(savedProbability, streak) {
+	const probability = Number.isFinite(Number(savedProbability))
+		? Number(savedProbability)
+		: Math.pow(0.5, Number(streak) || 0) * 100;
+	return probability < 0.01 ? "<0.01" : probability.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+}
+
+function renderActiveRanking(gameKey) {
+	const isLuckGame = gameKey === "luck";
+	activeRankTitle.textContent = isLuckGame ? "운빨 도전 랭킹" : "SHRIMP SHOT 랭킹";
+	const snapshot = isLuckGame ? luckRankingSnapshot : shrimpRankingSnapshot;
+	if (!snapshot) {
+		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
+		return;
+	}
+	if (isLuckGame) {
+		renderLeaderboard(activeLeaderboard, snapshot,
+			(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
+	} else {
+		renderLeaderboard(activeLeaderboard, snapshot,
+			(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`);
+	}
+}
+
+window.addEventListener("maesaekkang:game-selected", (event) => {
+	activeGameKey = event.detail.game;
+	renderActiveRanking(activeGameKey);
+});
+
 if (!firebaseConfigured) {
 	authStatus.textContent = "Firebase 설정값을 확인해 주세요.";
 	signInButton.disabled = true;
@@ -73,6 +107,7 @@ if (!firebaseConfigured) {
 	rankFootMessage.textContent = "Firebase 연결 설정이 필요합니다.";
 	showEmptyRanking(shrimpLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 	showEmptyRanking(luckLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
+	showEmptyRanking(activeLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 } else {
 	const app = initializeApp(firebaseConfig);
 	const auth = getAuth(app);
@@ -96,26 +131,31 @@ if (!firebaseConfigured) {
 	);
 
 	onSnapshot(shrimpQuery,
-		(snapshot) => renderLeaderboard(shrimpLeaderboard, snapshot,
-			(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`),
+		(snapshot) => {
+			shrimpRankingSnapshot = snapshot;
+			renderLeaderboard(shrimpLeaderboard, snapshot,
+				(player) => `${Number(player.bestScore || 0).toLocaleString("ko-KR")}점`);
+			if (activeGameKey === "shrimp") renderActiveRanking("shrimp");
+		},
 		(error) => {
 			console.error("SHRIMP SHOT leaderboard read failed", error);
 			showEmptyRanking(shrimpLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
+			shrimpRankingSnapshot = null;
+			if (activeGameKey === "shrimp") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 	onSnapshot(luckQuery,
-		(snapshot) => renderLeaderboard(luckLeaderboard, snapshot,
-			(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`),
+		(snapshot) => {
+			luckRankingSnapshot = snapshot;
+			renderLeaderboard(luckLeaderboard, snapshot,
+				(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
+			if (activeGameKey === "luck") renderActiveRanking("luck");
+		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
 			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
+			luckRankingSnapshot = null;
+			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
-
-	function formatProbability(savedProbability, streak) {
-		const probability = Number.isFinite(Number(savedProbability))
-			? Number(savedProbability)
-			: Math.pow(0.5, Number(streak) || 0) * 100;
-		return probability < 0.01 ? "<0.01" : probability.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
-	}
 
 	signInButton.addEventListener("click", async () => {
 		signInButton.disabled = true;
