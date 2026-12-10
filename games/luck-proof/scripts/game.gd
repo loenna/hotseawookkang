@@ -48,6 +48,12 @@ func _process(delta: float) -> void:
 				phase = "exit"
 				phase_time = 0.0
 				message_label.text = "쟁반이 지나가고 다음 라운드가 시작됩니다."
+		"sad_react":
+			if phase_time >= 3.0:
+				phase = "game_over"
+				phase_time = 0.0
+				message_label.text = "도전이 끝났어요."
+				_show_results()
 		"exit":
 			tray_position.x += 1320.0 * delta
 			if tray_position.x > 1200.0:
@@ -109,10 +115,9 @@ func _choose_cup(cup_index: int) -> void:
 		message_label.text = "정답! 강아지가 맛있게 냠냠 먹어요!"
 	else:
 		dog_mood = "sad"
-		phase = "game_over"
+		phase = "sad_react"
 		phase_time = 0.0
-		message_label.text = "앗, 간식이 없는 컵이었어요."
-		_show_results()
+		message_label.text = "앗, 간식이 없었어요… 강아지가 속상해해요."
 	_update_hud()
 	queue_redraw()
 
@@ -299,7 +304,7 @@ func _draw() -> void:
 	_draw_chair()
 	_draw_dog()
 	_draw_table()
-	if phase in ["enter", "choose", "nibble", "exit", "game_over"]:
+	if phase in ["enter", "choose", "nibble", "exit", "sad_react", "game_over"]:
 		_draw_tray_and_cups()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
@@ -330,6 +335,12 @@ func _draw_dog() -> void:
 	var bob := 0.0
 	if dog_mood == "happy" and phase == "nibble":
 		bob = sin(phase_time * 18.0) * 4.0
+	var sad_shake := 0.0
+	var sad_lower := 0.0
+	if phase == "sad_react":
+		sad_lower = minf(15.0, phase_time * 10.0)
+		if phase_time > 0.7:
+			sad_shake = sin(phase_time * 19.0) * 2.2
 	var body_color := Color("fff8ed")
 	var shadow_color := Color("e6daca")
 	_draw_ellipse(Vector2(480.0, 319.0), 64.0, 70.0, body_color)
@@ -338,9 +349,10 @@ func _draw_dog() -> void:
 	draw_circle(Vector2(438.0, 352.0), 3.0, shadow_color)
 	draw_circle(Vector2(522.0, 352.0), 3.0, shadow_color)
 	var ear_drop := 13.0 if dog_mood == "sad" else 0.0
+	ear_drop += sad_lower * 0.55
 	_draw_ellipse(Vector2(417.0, 235.0 + ear_drop), 26.0, 39.0, Color("f1e2d2"))
 	_draw_ellipse(Vector2(543.0, 235.0 + ear_drop), 26.0, 39.0, Color("f1e2d2"))
-	var head_center := Vector2(480.0, 231.0 + bob)
+	var head_center := Vector2(480.0 + sad_shake, 231.0 + bob + sad_lower)
 	_draw_ellipse(head_center, 68.0, 59.0, body_color)
 	for angle_deg in range(0, 360, 30):
 		var angle := deg_to_rad(float(angle_deg))
@@ -361,6 +373,10 @@ func _draw_dog() -> void:
 		draw_arc(Vector2(480.0, head_center.y + 24.0), 14.0, 0.12, PI - 0.12, 20, Color("7b5047"), 3.0, true)
 		if dog_mood == "happy":
 			_draw_ellipse(Vector2(480.0, head_center.y + 35.0), 9.0, 7.0, Color("e68c91"))
+	if phase == "sad_react" and phase_time > 0.75:
+		var tear_y := eye_y + 12.0 + fmod((phase_time - 0.75) * 32.0, 23.0)
+		draw_circle(Vector2(448.0 + sad_shake, tear_y), 4.0, Color("83c9e8"))
+		draw_circle(Vector2(512.0 + sad_shake, tear_y + 5.0), 3.5, Color("83c9e8"))
 	_draw_ellipse(Vector2(440.0, head_center.y + 25.0), 12.0, 7.0, Color(1.0, 0.65, 0.61, 0.35))
 	_draw_ellipse(Vector2(520.0, head_center.y + 25.0), 12.0, 7.0, Color(1.0, 0.65, 0.61, 0.35))
 	if dog_mood == "happy":
@@ -386,11 +402,11 @@ func _draw_tray_and_cups() -> void:
 	_draw_ellipse(tray_position, 215.0, 13.0, Color("e7e3d7"))
 	for cup_index in range(2):
 		var center := _cup_center(cup_index)
-		if cup_index == selected_cup and phase in ["nibble", "game_over"]:
+		if cup_index == selected_cup and phase in ["nibble", "sad_react", "game_over"]:
 			if phase == "nibble" and cup_index == snack_cup and phase_time >= 0.82:
 				_draw_treat(center + Vector2(0.0, 30.0), 17.0)
 			continue
-		var reveal_snack := phase == "game_over" and cup_index == snack_cup
+		var reveal_snack := phase in ["sad_react", "game_over"] and cup_index == snack_cup
 		if phase == "nibble" and cup_index == snack_cup:
 			reveal_snack = true
 		_draw_cup(center, cup_index, reveal_snack)
