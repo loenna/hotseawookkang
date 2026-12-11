@@ -10,6 +10,7 @@ service cloud.firestore {
         && request.resource.data.bestScore == 0
         && request.resource.data.get('luckBestStreak', 0) == 0
         && request.resource.data.get('luckBestProbability', 100) == 100
+        && !('luckBestAt' in request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if request.auth != null
         && request.auth.uid == playerId
@@ -19,13 +20,27 @@ service cloud.firestore {
         && request.resource.data.get('luckBestStreak', 0)
           >= resource.data.get('luckBestStreak', 0)
         && request.resource.data.get('luckBestProbability', 100)
-          <= resource.data.get('luckBestProbability', 100);
+          <= resource.data.get('luckBestProbability', 100)
+        && (
+          (request.resource.data.get('luckBestStreak', 0)
+              > resource.data.get('luckBestStreak', 0)
+            && request.resource.data.luckBestAt == request.time)
+          || (request.resource.data.get('luckBestStreak', 0)
+              == resource.data.get('luckBestStreak', 0)
+            && (
+              request.resource.data.get('luckBestAt', null)
+                == resource.data.get('luckBestAt', null)
+              || (!('luckBestAt' in resource.data)
+                && resource.data.get('luckBestStreak', 0) > 0
+                && request.resource.data.luckBestAt == timestamp.date(2026, 12, 11))
+            ))
+        );
       allow delete: if false;
 
       function validProfile() {
         return request.resource.data.keys().hasOnly([
             'nickname', 'bestScore', 'normalHits', 'bagsCompleted',
-            'timeShrimpHits', 'luckBestStreak', 'luckBestProbability',
+            'timeShrimpHits', 'luckBestStreak', 'luckBestProbability', 'luckBestAt',
             'createdAt', 'updatedAt'
           ])
           && request.resource.data.nickname is string
@@ -47,6 +62,8 @@ service cloud.firestore {
               || request.resource.data.luckBestProbability is float)
               && request.resource.data.luckBestProbability >= 0
               && request.resource.data.luckBestProbability <= 100))
+          && (!('luckBestAt' in request.resource.data)
+            || request.resource.data.luckBestAt is timestamp)
           && request.resource.data.createdAt is timestamp
           && request.resource.data.updatedAt == request.time;
       }

@@ -18,6 +18,7 @@ import {
 	query,
 	serverTimestamp,
 	setDoc,
+	Timestamp,
 	runTransaction,
 	updateDoc,
 	where,
@@ -47,6 +48,7 @@ const activeRankTitle = document.querySelector("#activeRankTitle");
 const activeLeaderboard = document.querySelector("#activeLeaderboard");
 let luckRankingSnapshot = null;
 let activeGameKey = gameFrame.dataset.game || null;
+const INITIAL_LUCK_RECORD_AT_MS = Date.UTC(2026, 11, 11);
 
 function showEmptyRanking(list, message) {
 	list.replaceChildren();
@@ -56,19 +58,23 @@ function showEmptyRanking(list, message) {
 	list.append(row);
 }
 
-function renderLeaderboard(list, snapshot, formatRecord) {
+function renderLeaderboard(list, snapshot, formatRecord, getRankKey = null) {
 	list.replaceChildren();
 	if (snapshot.empty) {
 		showEmptyRanking(list, "아직 기록이 없습니다. 첫 기록에 도전해 보세요!");
 		return;
 	}
+	let currentRank = 0;
+	let previousRankKey = null;
 	snapshot.docs.forEach((entry, index) => {
 		const player = entry.data();
+		const rankKey = getRankKey ? getRankKey(player) : String(index);
+		if (index === 0 || rankKey !== previousRankKey) currentRank = index + 1;
 		const row = document.createElement("li");
 		row.className = "leaderboard-entry";
 		const place = document.createElement("span");
 		place.className = "leaderboard-place";
-		place.textContent = String(index + 1).padStart(2, "0");
+		place.textContent = String(currentRank).padStart(2, "0");
 		const name = document.createElement("span");
 		name.className = "leaderboard-name";
 		name.textContent = player.nickname || "이름 없음";
@@ -77,7 +83,31 @@ function renderLeaderboard(list, snapshot, formatRecord) {
 		record.textContent = formatRecord(player);
 		row.append(place, name, record);
 		list.append(row);
+		previousRankKey = rankKey;
 	});
+}
+
+function getLuckRecordTime(player) {
+	return player.luckBestAt?.toMillis?.() ?? INITIAL_LUCK_RECORD_AT_MS;
+}
+
+function renderLuckLeaderboard(list, snapshot) {
+	const docs = [...snapshot.docs].sort((left, right) => {
+		const leftPlayer = left.data();
+		const rightPlayer = right.data();
+		const streakDifference = Number(rightPlayer.luckBestStreak || 0) - Number(leftPlayer.luckBestStreak || 0);
+		if (streakDifference !== 0) return streakDifference;
+		const timeDifference = getLuckRecordTime(leftPlayer) - getLuckRecordTime(rightPlayer);
+		if (timeDifference !== 0) return timeDifference;
+		return String(leftPlayer.nickname || "").localeCompare(String(rightPlayer.nickname || ""), "ko-KR");
+	});
+	const topRecords = { empty: snapshot.empty, docs: docs.slice(0, 10) };
+	renderLeaderboard(
+		list,
+		topRecords,
+		(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`,
+		(player) => `${Number(player.luckBestStreak || 0)}:${getLuckRecordTime(player)}`,
+	);
 }
 
 function formatProbability(savedProbability, streak) {
@@ -93,8 +123,7 @@ function renderActiveRanking() {
 		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
 		return;
 	}
-	renderLeaderboard(activeLeaderboard, luckRankingSnapshot,
-		(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
+	renderLuckLeaderboard(activeLeaderboard, luckRankingSnapshot);
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
@@ -326,14 +355,13 @@ if (!firebaseConfigured) {
 		collection(db, "players"),
 		where("luckBestStreak", ">", 0),
 		orderBy("luckBestStreak", "desc"),
-		limit(10),
+		limit(100),
 	);
 
 	onSnapshot(luckQuery,
 		(snapshot) => {
 			luckRankingSnapshot = snapshot;
-			renderLeaderboard(luckLeaderboard, snapshot,
-				(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`);
+			renderLuckLeaderboard(luckLeaderboard, snapshot);
 			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") renderActiveRanking();
 		},
@@ -440,10 +468,21 @@ if (!firebaseConfigured) {
 			const profile = await getDoc(doc(db, "players", user.uid));
 			if (profile.exists()) {
 				hasProfile = true;
-				nicknameInput.value = profile.data().nickname || "";
+				const profileData = profile.data();
+				nicknameInput.value = profileData.nickname || "";
 				headerNickname.textContent = nicknameInput.value || "닉네임 설정";
 				nicknameForm.querySelector("button").textContent = "닉네임 저장";
 				authStatus.textContent = "로그인됨 · 미니 게임 기록 저장 가능";
+				if (Number(profileData.luckBestStreak || 0) > 0 && !profileData.luckBestAt) {
+					try {
+						await updateDoc(doc(db, "players", user.uid), {
+							luckBestAt: Timestamp.fromMillis(INITIAL_LUCK_RECORD_AT_MS),
+							updatedAt: serverTimestamp(),
+						});
+					} catch (migrationError) {
+						console.warn("Legacy luck record timestamp initialization failed", migrationError);
+					}
+				}
 			} else {
 				nicknameInput.value = "";
 				headerNickname.textContent = "닉네임 설정";
@@ -477,6 +516,7 @@ if (!firebaseConfigured) {
 				transaction.update(profileRef, {
 					luckBestStreak: streak,
 					luckBestProbability: probability,
+					luckBestAt: serverTimestamp(),
 					updatedAt: serverTimestamp(),
 				});
 				return true;
