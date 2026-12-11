@@ -24,6 +24,8 @@
     @media(min-width:761px){.topbar{position:relative}.topbar .tabs{position:absolute;left:50%;transform:translateX(-50%)}}
     .hero:after{content:none}.hero-copy h1{margin:0;color:#f5c96d}.hero-art{min-height:280px}.snack-bag-image{display:block;width:min(100%,320px);height:300px;object-fit:contain;filter:drop-shadow(0 18px 17px rgba(5,17,13,.25))}
     @media(max-width:760px){.hero-art{min-height:220px}.snack-bag-image{width:min(100%,240px);height:230px}}    .leaderboard-columns.single-ranking{grid-template-columns:1fr}
+    .top-account{position:relative;z-index:2;margin-left:auto;display:flex;align-items:center}.header-login{min-height:40px;padding:0 15px}.header-account{display:flex;align-items:center;gap:9px;padding:5px 6px 5px 12px;border:1px solid var(--line);border-radius:11px;background:#fff}.header-account[hidden],.header-login[hidden]{display:none}.header-nickname{max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:850}.header-logout{min-height:31px;padding:0 10px;border:0;border-radius:7px;background:#f1f4f0;color:#52645a;font-size:11px;font-weight:800;cursor:pointer}.header-logout:hover{background:#e6ece6}
+    @media(max-width:760px){.topbar .brand{order:0}.top-account{order:1;margin-left:auto}.topbar .tabs{order:2;flex-basis:100%}.header-account{gap:5px;padding-left:8px}.header-nickname{max-width:84px;font-size:11px}.header-logout{padding:0 7px;font-size:10px}}
   </style>
 </head>
 <body>
@@ -37,6 +39,13 @@
       <button class="tab" id="tab-guestbook" type="button" role="tab" aria-controls="panel-guestbook" aria-selected="false" data-tab="guestbook">방명록</button>
       <button class="tab" id="tab-games" type="button" role="tab" aria-controls="panel-games" aria-selected="false" data-tab="games">미니게임</button>
     </nav>
+    <div class="top-account">
+      <button class="button button-dark header-login" id="googleSignInButton" type="button">로그인</button>
+      <div class="header-account" id="headerAccount" hidden>
+        <span class="header-nickname" id="headerNickname"></span>
+        <button class="header-logout" id="signOutButton" type="button">로그아웃</button>
+      </div>
+    </div>
   </header>
 
   <main class="shell">
@@ -62,7 +71,6 @@
         <article class="account-card" aria-labelledby="accountTitle">
           <h3 id="accountTitle">플레이어 계정</h3>
           <p id="authStatus" class="account-status" aria-live="polite">Firebase 연결 상태를 확인하고 있습니다.</p>
-          <div class="account-actions"><button class="button button-dark" id="googleSignInButton" type="button">Google로 로그인</button><button class="small-button" id="signOutButton" type="button" hidden>로그아웃</button></div>
           <form class="nickname-form" id="nicknameForm" hidden>
             <label for="nicknameInput">랭킹에 표시할 닉네임 (2~16자)</label>
             <div class="nickname-row"><input id="nicknameInput" name="nickname" minlength="2" maxlength="16" autocomplete="nickname" placeholder="닉네임을 입력하세요" required><button class="button button-primary" type="submit">닉네임 저장</button></div>

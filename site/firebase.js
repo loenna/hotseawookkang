@@ -25,6 +25,8 @@ import { firebaseConfig, firebaseConfigured } from "./firebase-config.js";
 
 const authStatus = document.querySelector("#authStatus");
 const signInButton = document.querySelector("#googleSignInButton");
+const headerAccount = document.querySelector("#headerAccount");
+const headerNickname = document.querySelector("#headerNickname");
 const signOutButton = document.querySelector("#signOutButton");
 const nicknameForm = document.querySelector("#nicknameForm");
 const nicknameInput = document.querySelector("#nicknameInput");
@@ -126,7 +128,7 @@ if (!firebaseConfigured) {
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
-			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.");
+			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
 			luckRankingSnapshot = null;
 			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
@@ -191,11 +193,14 @@ if (!firebaseConfigured) {
 				});
 			}
 			hasProfile = true;
-			rankMessage.textContent = "닉네임이 저장되었습니다. 이제 운빨 도전 기록이 저장됩니다.";
+			headerNickname.textContent = nickname;
+			headerAccount.hidden = false;
+			signInButton.hidden = true;
+			rankMessage.textContent = "닉네임이 저장되었습니다. 이제 미니 게임 기록이 저장됩니다.";
 			nicknameForm.querySelector("button").textContent = "저장 완료";
 		} catch (error) {
 			console.error("Nickname save failed", error);
-			rankMessage.textContent = "닉네임을 저장하지 못했습니다. Firestore 규칙을 확인해 주세요.";
+			rankMessage.textContent = "닉네임을 저장하지 못했습니다. 제작자에게 문의바랍니다.";
 		} finally {
 			button.disabled = false;
 		}
@@ -205,7 +210,8 @@ if (!firebaseConfigured) {
 		currentUser = user;
 		signInButton.hidden = Boolean(user);
 		signInButton.disabled = Boolean(user);
-		signOutButton.hidden = !user;
+		headerAccount.hidden = !user;
+		headerNickname.textContent = user ? "닉네임 불러오는 중" : "";
 		nicknameForm.hidden = !user;
 		hasProfile = false;
 
@@ -221,14 +227,17 @@ if (!firebaseConfigured) {
 			if (profile.exists()) {
 				hasProfile = true;
 				nicknameInput.value = profile.data().nickname || "";
+				headerNickname.textContent = nicknameInput.value || "닉네임 설정";
 				nicknameForm.querySelector("button").textContent = "닉네임 저장";
-				authStatus.textContent = "로그인됨 · 운빨 도전 기록 저장 가능";
+				authStatus.textContent = "로그인됨 · 미니 게임 기록 저장 가능";
 			} else {
 				nicknameInput.value = "";
+				headerNickname.textContent = "닉네임 설정";
 			}
 		} catch (error) {
+			headerNickname.textContent = "닉네임 설정";
 			console.error("Profile read failed", error);
-			rankMessage.textContent = "프로필을 불러오지 못했습니다. Firestore 규칙을 확인해 주세요.";
+			rankMessage.textContent = "프로필을 불러오지 못했습니다. 제작자에게 문의바랍니다.";
 		}
 	});
 
@@ -261,7 +270,7 @@ if (!firebaseConfigured) {
 				: "운빨 게임 기록을 확인했습니다. 기존 최고 기록을 유지합니다.";
 		} catch (error) {
 			console.error("Luck result save failed", error);
-			rankMessage.textContent = "운빨 기록을 저장하지 못했습니다. Firestore 규칙을 확인해 주세요.";
+			rankMessage.textContent = "운빨 기록을 저장하지 못했습니다. 제작자에게 문의바랍니다.";
 		}
 	}
 
