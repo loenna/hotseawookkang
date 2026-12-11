@@ -320,6 +320,8 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	var collider := CollisionShape2D.new()
 	collider.shape = circle
 	body.add_child(collider)
+	if level == 8:
+		_add_pineapple_crown_colliders(body)
 	var visual := Node2D.new()
 	visual.set_script(load("res://scripts/fruit_visual.gd"))
 	visual.set_meta("level", level)
@@ -328,6 +330,27 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	add_child(body)
 	fruits.append(body)
 	return body
+
+
+func _add_pineapple_crown_colliders(body: RigidBody2D) -> void:
+	var r := _radius(8)
+	var leaf_center := Vector2(0.0, -r * 0.73)
+	var leaf_size := r * 0.36
+	for index in range(5):
+		var leaf_angle := -PI * 0.5 + float(index - 2) * 0.38
+		var axis := Vector2(cos(leaf_angle), sin(leaf_angle))
+		var side := Vector2(-axis.y, axis.x)
+		var points := PackedVector2Array([
+			leaf_center - axis * leaf_size * 0.7,
+			leaf_center + axis * leaf_size * 0.45 + side * leaf_size * 0.38,
+			leaf_center + axis * leaf_size * 1.1,
+			leaf_center + axis * leaf_size * 0.35 - side * leaf_size * 0.38,
+		])
+		var leaf_shape := ConvexPolygonShape2D.new()
+		leaf_shape.points = points
+		var leaf_collider := CollisionShape2D.new()
+		leaf_collider.shape = leaf_shape
+		body.add_child(leaf_collider)
 
 
 func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
@@ -354,7 +377,7 @@ func _merge_fruits(first: RigidBody2D, second: RigidBody2D) -> void:
 		return
 	var old_level := int(first.get_meta("level"))
 	var continues_active_drop := first == active_drop or second == active_drop
-	var merge_position := (first.global_position + second.global_position) * 0.5
+	var merge_position := (first.position + second.position) * 0.5
 	fruits.erase(first)
 	fruits.erase(second)
 	first.queue_free()
