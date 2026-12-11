@@ -24,6 +24,8 @@ var next_level := 0
 var current_x := 360.0
 var game_started := false
 var game_over := false
+var touch_aiming := false
+var touch_index := -1
 var danger_time := 0.0
 var active_drop: RigidBody2D
 var drop_stable_time := 0.0
@@ -81,14 +83,29 @@ func _input(event: InputEvent) -> void:
 		current_x = clampf(get_local_mouse_position().x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
 		_update_preview()
 		queue_redraw()
-	elif event is InputEventScreenDrag:
-		current_x = clampf((get_global_transform_with_canvas().affine_inverse() * event.position).x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
-		_update_preview()
-		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_drop_fruit(clampf(get_local_mouse_position().x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level)))
-	elif event is InputEventScreenTouch and event.pressed:
-		_drop_fruit(clampf((get_global_transform_with_canvas().affine_inverse() * event.position).x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level)))
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			if is_instance_valid(active_drop):
+				return
+			touch_aiming = true
+			touch_index = event.index
+			_set_touch_aim(event.position)
+		elif touch_aiming and event.index == touch_index:
+			_set_touch_aim(event.position)
+			touch_aiming = false
+			touch_index = -1
+			_drop_fruit(current_x)
+	elif event is InputEventScreenDrag and touch_aiming and event.index == touch_index:
+		_set_touch_aim(event.position)
+
+
+func _set_touch_aim(screen_position: Vector2) -> void:
+	var local_position: Vector2 = get_global_transform_with_canvas().affine_inverse() * screen_position
+	current_x = clampf(local_position.x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
+	_update_preview()
+	queue_redraw()
 
 
 func _update_drop_lock(delta: float) -> void:
@@ -114,7 +131,7 @@ func _release_drop_lock() -> void:
 	drop_stable_time = 0.0
 	if game_started and not game_over:
 		preview_visual.visible = true
-		hint_label.text = "과일이 안정됐어요. 화면을 눌러 다음 과일을 떨어뜨리세요."
+		hint_label.text = "다음 과일을 좌우로 옮긴 뒤 손을 떼세요."
 
 
 func _layout_world() -> void:
@@ -191,7 +208,7 @@ func _build_ui() -> void:
 	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	next_box.add_child(next_label)
 
-	hint_label = _label("화면을 눌러 과일을 떨어뜨리세요", 16, Color("485847"))
+	hint_label = _label("좌우로 조준한 뒤 클릭하거나 손을 떼면 과일이 떨어져요", 16, Color("485847"))
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.anchor_left = 0.05
 	hint_label.anchor_top = 0.94
@@ -267,6 +284,8 @@ func _reset_round() -> void:
 	fruits.clear()
 	active_drop = null
 	drop_stable_time = 0.0
+	touch_aiming = false
+	touch_index = -1
 	score = 0
 	dropped_count = 0
 	next_level = rng.randi_range(0, DROP_LIMIT - 1)
@@ -282,7 +301,7 @@ func _start_game() -> void:
 	overlay.visible = false
 	start_button.text = "다시 도전"
 	preview_visual.visible = true
-	hint_label.text = "화면을 눌러 과일을 떨어뜨리세요"
+	hint_label.text = "좌우로 조준한 뒤 클릭하거나 손을 떼면 과일이 떨어져요"
 	queue_redraw()
 
 
