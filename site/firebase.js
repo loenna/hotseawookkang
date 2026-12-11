@@ -43,10 +43,12 @@ const guestbookSubmit = document.querySelector("#guestbookSubmit");
 const guestbookCancelEdit = document.querySelector("#guestbookCancelEdit");
 const guestbookCharacterCount = document.querySelector("#guestbookCharacterCount");
 const luckLeaderboard = document.querySelector("#luckLeaderboardList");
+const watermelonLeaderboard = document.querySelector("#watermelonLeaderboardList");
 const gameFrame = document.querySelector("#gameFrame");
 const activeRankTitle = document.querySelector("#activeRankTitle");
 const activeLeaderboard = document.querySelector("#activeLeaderboard");
 let luckRankingSnapshot = null;
+let watermelonRankingSnapshot = null;
 let activeGameKey = gameFrame.dataset.game || null;
 const INITIAL_LUCK_RECORD_AT_MS = Date.UTC(2026, 11, 11);
 
@@ -118,6 +120,15 @@ function formatProbability(savedProbability, streak) {
 }
 
 function renderActiveRanking() {
+	if (activeGameKey === "watermelon") {
+		activeRankTitle.textContent = "수박게임 랭킹";
+		if (!watermelonRankingSnapshot) {
+			showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
+			return;
+		}
+		renderWatermelonLeaderboard(activeLeaderboard, watermelonRankingSnapshot);
+		return;
+	}
 	activeRankTitle.textContent = "운빨 도전 랭킹";
 	if (!luckRankingSnapshot) {
 		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
@@ -127,11 +138,11 @@ function renderActiveRanking() {
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
-	activeGameKey = event.detail.game === "luck" ? "luck" : null;
+	activeGameKey = ["luck", "watermelon"].includes(event.detail.game) ? event.detail.game : null;
 	if (activeGameKey) renderActiveRanking();
 });
 
-if (activeGameKey === "luck") renderActiveRanking();
+if (activeGameKey) renderActiveRanking();
 
 if (!firebaseConfigured) {
 	authStatus.textContent = "Firebase 설정값을 확인해 주세요.";
@@ -142,6 +153,7 @@ if (!firebaseConfigured) {
   guestbookForm.hidden = true;
   guestbookList.replaceChildren(Object.assign(document.createElement("li"), { className: "guestbook-empty", textContent: "방명록을 불러올 수 없습니다." }));
 	showEmptyRanking(luckLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
+	showEmptyRanking(watermelonLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 	showEmptyRanking(activeLeaderboard, "Firebase 설정 후 랭킹을 불러옵니다.");
 } else {
 	const app = initializeApp(firebaseConfig);
@@ -357,6 +369,34 @@ if (!firebaseConfigured) {
 		orderBy("luckBestStreak", "desc"),
 		limit(100),
 	);
+	const watermelonQuery = query(
+		collection(db, "players"),
+		where("watermelonBestScore", ">", 0),
+		orderBy("watermelonBestScore", "desc"),
+		limit(100),
+	);
+
+	function getWatermelonRecordTime(player) {
+		return player.watermelonBestAt?.toMillis?.() ?? 0;
+	}
+
+	function renderWatermelonLeaderboard(list, snapshot) {
+		const docs = [...snapshot.docs].sort((left, right) => {
+			const leftPlayer = left.data();
+			const rightPlayer = right.data();
+			const scoreDifference = Number(rightPlayer.watermelonBestScore || 0) - Number(leftPlayer.watermelonBestScore || 0);
+			if (scoreDifference !== 0) return scoreDifference;
+			const timeDifference = getWatermelonRecordTime(leftPlayer) - getWatermelonRecordTime(rightPlayer);
+			if (timeDifference !== 0) return timeDifference;
+			return String(leftPlayer.nickname || "").localeCompare(String(rightPlayer.nickname || ""), "ko-KR");
+		});
+		renderLeaderboard(
+			list,
+			{ empty: snapshot.empty, docs: docs.slice(0, 10) },
+			(player) => `${Number(player.watermelonBestScore || 0).toLocaleString("ko-KR")}점`,
+			(player) => `${Number(player.watermelonBestScore || 0)}:${getWatermelonRecordTime(player)}`,
+		);
+	}
 
 	onSnapshot(luckQuery,
 		(snapshot) => {
@@ -371,6 +411,20 @@ if (!firebaseConfigured) {
 			luckRankingSnapshot = null;
 			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
+		});
+	onSnapshot(watermelonQuery,
+		(snapshot) => {
+			watermelonRankingSnapshot = snapshot;
+			renderWatermelonLeaderboard(watermelonLeaderboard, snapshot);
+			activeGameKey = gameFrame.dataset.game || null;
+			if (activeGameKey === "watermelon") renderActiveRanking();
+		},
+		(error) => {
+			console.error("Watermelon leaderboard read failed", error);
+			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙과 색인을 확인해 주세요.");
+			watermelonRankingSnapshot = null;
+			activeGameKey = gameFrame.dataset.game || null;
+			if (activeGameKey === "watermelon") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 
 	signInButton.addEventListener("click", async () => {
@@ -427,6 +481,7 @@ if (!firebaseConfigured) {
 					timeShrimpHits: 0,
 					luckBestStreak: 0,
 					luckBestProbability: 100,
+					watermelonBestScore: 0,
 					createdAt: serverTimestamp(),
 					updatedAt: serverTimestamp(),
 				});
@@ -530,8 +585,41 @@ if (!firebaseConfigured) {
 		}
 	}
 
+	async function saveWatermelonResult(result) {
+		if (!currentUser || !hasProfile) {
+			rankMessage.textContent = !currentUser
+				? "수박게임 기록을 저장하려면 먼저 Google 로그인을 해 주세요."
+				: "수박게임 기록을 저장하려면 랭킹 닉네임을 먼저 저장해 주세요.";
+			return;
+		}
+		const score = Number(result.score);
+		if (!Number.isSafeInteger(score) || score <= 0) return;
+		const profileRef = doc(db, "players", currentUser.uid);
+		try {
+			const savedNewBest = await runTransaction(db, async (transaction) => {
+				const profile = await transaction.get(profileRef);
+				if (!profile.exists()) throw new Error("Player profile is missing");
+				const oldScore = Number(profile.data().watermelonBestScore || 0);
+				if (score <= oldScore) return false;
+				transaction.update(profileRef, {
+					watermelonBestScore: score,
+					watermelonBestAt: serverTimestamp(),
+					updatedAt: serverTimestamp(),
+				});
+				return true;
+			});
+			rankMessage.textContent = savedNewBest
+				? `수박게임 새 기록! ${score.toLocaleString("ko-KR")}점`
+				: "수박게임 기록을 확인했습니다. 기존 최고 기록을 유지합니다.";
+		} catch (error) {
+			console.error("Watermelon result save failed", error);
+			rankMessage.textContent = "수박게임 기록을 저장하지 못했습니다. Firestore 규칙을 확인해 주세요.";
+		}
+	}
+
 	window.addEventListener("message", (event) => {
 		if (event.source !== gameFrame.contentWindow || event.origin !== window.location.origin) return;
 		if (event.data?.type === "luck-proof-result") void saveLuckResult(event.data);
+		if (event.data?.type === "watermelon-result") void saveWatermelonResult(event.data);
 	});
 }

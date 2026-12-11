@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://buloxlxp5foyl"]
+
+[ext_resource type="Script" uid="uid://bkwi410ecbq0m" path="res://scripts/game.gd" id="1_game"]
+
+[node name="WatermelonGame" type="Node2D" unique_id=1293526059]
+script = ExtResource("1_game")

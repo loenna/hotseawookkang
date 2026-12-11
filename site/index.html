@@ -24,6 +24,7 @@
     @media(min-width:761px){.topbar{position:relative}.topbar .tabs{position:absolute;left:50%;transform:translateX(-50%)}}
     .hero:after{content:none}.hero-copy h1{margin:0;color:#f5c96d}.hero-art{min-height:280px}.snack-bag-image{display:block;width:min(100%,320px);height:300px;object-fit:contain;filter:drop-shadow(0 18px 17px rgba(5,17,13,.25))}
     @media(max-width:760px){.hero-art{min-height:220px}.snack-bag-image{width:min(100%,240px);height:230px}}    .leaderboard-columns.single-ranking{grid-template-columns:1fr}
+    .watermelon-art{background:radial-gradient(circle at 50% 72%,#528b58 0,#356543 48%,#203d2a 100%)}.watermelon-art .game-art-sticker{border-color:#9bd273;background:linear-gradient(145deg,#f05e62,#27804c);font-size:49px}
     .top-account{position:relative;z-index:2;margin-left:auto;display:flex;align-items:center}.header-login{min-height:40px;padding:0 15px}.header-account{display:flex;align-items:center;gap:9px;padding:5px 6px 5px 12px;border:1px solid var(--line);border-radius:11px;background:#fff}.header-account[hidden],.header-login[hidden]{display:none}.header-nickname{max-width:125px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:850}.header-logout{min-height:31px;padding:0 10px;border:0;border-radius:7px;background:#f1f4f0;color:#52645a;font-size:11px;font-weight:800;cursor:pointer}.header-logout:hover{background:#e6ece6}
     @media(max-width:760px){.topbar .brand{order:0}.top-account{order:1;margin-left:auto}.topbar .tabs{order:2;flex-basis:100%}.header-account{gap:5px;padding-left:8px}.header-nickname{max-width:84px;font-size:11px}.header-logout{padding:0 7px;font-size:10px}}
     .guestbook-layout{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:16px;align-items:start}.guestbook-compose{padding:22px;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 8px 25px rgba(35,53,44,.035)}.guestbook-compose h2{margin:0 0 8px;font-size:17px}.guestbook-status{margin:0;color:var(--muted);font-size:11px;line-height:1.7}.guestbook-form{display:grid;gap:10px;margin-top:16px}.guestbook-form[hidden]{display:none}.guestbook-textarea{width:100%;min-height:128px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;font-size:12px;line-height:1.7}.guestbook-textarea:focus-visible{outline:3px solid #ef9a73;outline-offset:2px}.guestbook-form-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#89958e;font-size:10px}.guestbook-form-footer>div{display:flex;gap:7px}.guestbook-form-footer .button,.guestbook-form-footer .small-button{min-height:36px}.guestbook-list{display:grid;gap:10px;margin:0;padding:0;list-style:none}.guestbook-post,.guestbook-empty{padding:17px 19px;border:1px solid var(--line);border-radius:14px;background:#fff}.guestbook-post-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.guestbook-author{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:900}.guestbook-date{flex:none;color:#89958e;font-size:9px}.guestbook-message{margin:0;color:#45564d;font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}.guestbook-post-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:12px}.guestbook-post-actions button{min-height:30px}.guestbook-empty{color:var(--muted);font-size:11px;line-height:1.7}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
@@ -62,11 +63,6 @@
         <div class="hero-art"><img class="snack-bag-image" src="images/shrimp-bag.png" alt="새우깡 과자 봉지"></div>
       </div>
 
-      <div class="section-head"><div><span class="section-label">WELCOME</span><h2>매새깡.GG에 오신 걸 환영합니다</h2></div><p>미니 게임에 도전하고 기록을 비교해 보세요.</p></div>
-      <div class="welcome-grid" style="grid-template-columns:1fr">
-        <article class="quick-card"><span class="quick-symbol" aria-hidden="true">✎</span><div><h3>방명록</h3><p>방명록은 준비 중입니다.<br>조금만 기다려 주세요.</p></div><span class="quick-arrow" aria-hidden="true">→</span></article>
-      </div>
-
       <div class="section-head"><div><span class="section-label">PLAYER PROFILE</span><h2>계정과 랭킹</h2></div><p>미니 게임 기록을 저장하고 다른 플레이어와 비교해 보세요.</p></div>
       <div class="account-grid">
         <article class="account-card" aria-labelledby="accountTitle">
@@ -83,6 +79,7 @@
           <p>닉네임과 미니 게임 최고 기록이 표시됩니다.</p>
           <div class="leaderboard-columns single-ranking">
             <section class="leaderboard-block" aria-labelledby="luckRankTitle"><h4 id="luckRankTitle">🐶 운빨을 증명하라</h4><ol class="leaderboard-list" id="luckLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol></section>
+            <section class="leaderboard-block" aria-labelledby="watermelonRankTitle"><h4 id="watermelonRankTitle">🍉 수박게임</h4><ol class="leaderboard-list" id="watermelonLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol></section>
           </div>
           <p id="rankFootMessage" class="rank-foot" aria-live="polite"></p>
         </article>
@@ -111,6 +108,10 @@
         <article class="game-card">
           <div class="game-art luck-art" aria-hidden="true"><span class="game-art-code">MSK · LUCK 001</span><span class="game-art-sticker">🐶</span><span class="game-art-time">HOW LUCKY ARE YOU?</span></div>
           <div class="game-info"><div class="game-tags"><span class="game-tag">2D LUCK GAME</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">HIGH STREAK</span></div><h2>운빨을 증명하라</h2><p>두 컵 중 간식이 든 컵을 골라보세요. 연속으로 맞힐수록 누적 확률이 낮아집니다.</p><button class="button button-dark" type="button" data-launch-game data-game="luck" data-src="./games/luck-proof/" data-title="운빨을 증명하라">게임 실행 <span aria-hidden="true">↗</span></button></div>
+        </article>
+        <article class="game-card">
+          <div class="game-art watermelon-art" aria-hidden="true"><span class="game-art-code">MSK · PUZZLE 002</span><span class="game-art-sticker">🍉</span><span class="game-art-time">MERGE THE FRUITS</span></div>
+          <div class="game-info"><div class="game-tags"><span class="game-tag">2D PUZZLE</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">HIGH SCORE</span></div><h2>수박게임</h2><p>과일을 떨어뜨리고 같은 과일끼리 합쳐 더 큰 과일과 높은 점수를 만드세요.</p><button class="button button-dark" type="button" data-launch-game data-game="watermelon" data-src="./games/watermelon/" data-title="수박게임">게임 실행 <span aria-hidden="true">↗</span></button></div>
         </article>
       </div>
 
@@ -178,6 +179,6 @@
       if (gamePlayer.requestFullscreen) await gamePlayer.requestFullscreen();
     });
   </script>
-  <script type="module" src="./firebase.js?v=4"></script>
+  <script type="module" src="./firebase.js?v=5"></script>
 </body>
 </html>

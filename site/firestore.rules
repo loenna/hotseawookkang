@@ -11,6 +11,8 @@ service cloud.firestore {
         && request.resource.data.get('luckBestStreak', 0) == 0
         && request.resource.data.get('luckBestProbability', 100) == 100
         && !('luckBestAt' in request.resource.data)
+        && request.resource.data.get('watermelonBestScore', 0) == 0
+        && !('watermelonBestAt' in request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if request.auth != null
         && request.auth.uid == playerId
@@ -21,6 +23,8 @@ service cloud.firestore {
           >= resource.data.get('luckBestStreak', 0)
         && request.resource.data.get('luckBestProbability', 100)
           <= resource.data.get('luckBestProbability', 100)
+        && request.resource.data.get('watermelonBestScore', 0)
+          >= resource.data.get('watermelonBestScore', 0)
         && (
           (request.resource.data.get('luckBestStreak', 0)
               > resource.data.get('luckBestStreak', 0)
@@ -34,6 +38,15 @@ service cloud.firestore {
                 && resource.data.get('luckBestStreak', 0) > 0
                 && request.resource.data.luckBestAt == timestamp.date(2026, 12, 11))
             ))
+        )
+        && (
+          (request.resource.data.get('watermelonBestScore', 0)
+              > resource.data.get('watermelonBestScore', 0)
+            && request.resource.data.watermelonBestAt == request.time)
+          || (request.resource.data.get('watermelonBestScore', 0)
+              == resource.data.get('watermelonBestScore', 0)
+            && request.resource.data.get('watermelonBestAt', null)
+              == resource.data.get('watermelonBestAt', null))
         );
       allow delete: if false;
 
@@ -41,6 +54,7 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly([
             'nickname', 'bestScore', 'normalHits', 'bagsCompleted',
             'timeShrimpHits', 'luckBestStreak', 'luckBestProbability', 'luckBestAt',
+            'watermelonBestScore', 'watermelonBestAt',
             'createdAt', 'updatedAt'
           ])
           && request.resource.data.nickname is string
@@ -64,6 +78,11 @@ service cloud.firestore {
               && request.resource.data.luckBestProbability <= 100))
           && (!('luckBestAt' in request.resource.data)
             || request.resource.data.luckBestAt is timestamp)
+          && (!('watermelonBestScore' in request.resource.data)
+            || (request.resource.data.watermelonBestScore is int
+              && request.resource.data.watermelonBestScore >= 0))
+          && (!('watermelonBestAt' in request.resource.data)
+            || request.resource.data.watermelonBestAt is timestamp)
           && request.resource.data.createdAt is timestamp
           && request.resource.data.updatedAt == request.time;
       }

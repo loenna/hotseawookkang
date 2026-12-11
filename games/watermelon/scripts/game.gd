@@ -1,0 +1,436 @@
+extends Node2D
+
+const FIELD_LEFT := 72.0
+const FIELD_RIGHT := 648.0
+const FIELD_TOP := 188.0
+const FIELD_BOTTOM := 886.0
+const DANGER_LINE := 196.0
+const FRUIT_RADII := [19.0, 25.0, 32.0, 40.0, 49.0, 59.0, 70.0, 82.0, 95.0, 110.0, 126.0]
+const COLLISION_RADIUS_SCALE := 0.88
+const FRUIT_NAMES := ["체리", "딸기", "포도", "귤", "감", "사과", "배", "복숭아", "파인애플", "멜론", "수박"]
+const FRUIT_COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "73b85a", "329d58"]
+const MERGE_SCORES := [0, 1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
+const DROP_LIMIT := 5
+const UI_FONT_PATH := "res://fonts/NotoSansKR-VF.ttf"
+const DROP_STABLE_TIME := 0.35
+const STABLE_LINEAR_SPEED := 12.0
+const STABLE_ANGULAR_SPEED := 0.35
+
+var rng := RandomNumberGenerator.new()
+var score := 0
+var best_score := 0
+var dropped_count := 0
+var next_level := 0
+var current_x := 360.0
+var game_started := false
+var game_over := false
+var danger_time := 0.0
+var active_drop: RigidBody2D
+var drop_stable_time := 0.0
+var last_viewport_size := Vector2.ZERO
+var fruits: Array[RigidBody2D] = []
+var preview_visual: Node2D
+var hud: CanvasLayer
+var score_label: Label
+var next_label: Label
+var hint_label: Label
+var overlay: PanelContainer
+var overlay_title: Label
+var overlay_text: Label
+var start_button: Button
+
+
+func _ready() -> void:
+	rng.randomize()
+	_layout_world()
+	_build_field()
+	_build_ui()
+	preview_visual = Node2D.new()
+	preview_visual.set_script(load("res://scripts/fruit_visual.gd"))
+	preview_visual.set_meta("level", next_level)
+	preview_visual.position = Vector2(current_x, 148.0)
+	add_child(preview_visual)
+	preview_visual.visible = false
+	_reset_round()
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	_layout_world()
+	if not game_started or game_over:
+		return
+	_update_drop_lock(delta)
+	var in_danger := false
+	for fruit in fruits:
+		if is_instance_valid(fruit) and fruit.get_meta("settled", false) and fruit.global_position.y - _radius(fruit.get_meta("level", 0)) < DANGER_LINE:
+			in_danger = true
+			break
+	if in_danger:
+		danger_time += delta
+	else:
+		danger_time = 0.0
+	if danger_time >= 2.0:
+		_end_game()
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if not game_started or game_over:
+		return
+	if event is InputEventMouseMotion:
+		current_x = clampf(get_local_mouse_position().x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
+		_update_preview()
+		queue_redraw()
+	elif event is InputEventScreenDrag:
+		current_x = clampf((get_global_transform_with_canvas().affine_inverse() * event.position).x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
+		_update_preview()
+		queue_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_drop_fruit(clampf(get_local_mouse_position().x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level)))
+	elif event is InputEventScreenTouch and event.pressed:
+		_drop_fruit(clampf((get_global_transform_with_canvas().affine_inverse() * event.position).x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level)))
+
+
+func _update_drop_lock(delta: float) -> void:
+	if not is_instance_valid(active_drop):
+		if active_drop != null:
+			_release_drop_lock()
+		return
+	if active_drop.get_meta("merging", false):
+		drop_stable_time = 0.0
+		return
+	var is_stable := active_drop.linear_velocity.length() <= STABLE_LINEAR_SPEED \
+		and absf(active_drop.angular_velocity) <= STABLE_ANGULAR_SPEED
+	if is_stable:
+		drop_stable_time += delta
+		if drop_stable_time >= DROP_STABLE_TIME:
+			_release_drop_lock()
+	else:
+		drop_stable_time = 0.0
+
+
+func _release_drop_lock() -> void:
+	active_drop = null
+	drop_stable_time = 0.0
+	if game_started and not game_over:
+		preview_visual.visible = true
+		hint_label.text = "과일이 안정됐어요. 화면을 눌러 다음 과일을 떨어뜨리세요."
+
+
+func _layout_world() -> void:
+	var viewport := get_viewport_rect().size
+	if viewport == last_viewport_size:
+		return
+	last_viewport_size = viewport
+	var scale_factor := minf(viewport.x / 720.0, viewport.y / 960.0)
+	scale = Vector2.ONE * scale_factor
+	position = (viewport - Vector2(720.0, 960.0) * scale_factor) * 0.5
+
+
+func _build_field() -> void:
+	var wall_color := Color("8e775d")
+	_add_wall(Vector2(FIELD_LEFT, 540.0), Vector2(20.0, 760.0))
+	_add_wall(Vector2(FIELD_RIGHT, 540.0), Vector2(20.0, 760.0))
+	_add_wall(Vector2(360.0, FIELD_BOTTOM), Vector2(596.0, 24.0))
+	var walls := get_children()
+	for wall in walls:
+		if wall is StaticBody2D:
+			wall.modulate = wall_color
+
+
+func _add_wall(position_value: Vector2, size_value: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.position = position_value
+	var shape := RectangleShape2D.new()
+	shape.size = size_value
+	var collider := CollisionShape2D.new()
+	collider.shape = shape
+	body.add_child(collider)
+	add_child(body)
+
+
+func _build_ui() -> void:
+	hud = CanvasLayer.new()
+	add_child(hud)
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(root)
+	var base_font: Font = load(UI_FONT_PATH)
+	var font := FontVariation.new()
+	font.base_font = base_font
+	font.variation_opentype = {"wght": 700.0}
+	var theme := Theme.new()
+	theme.default_font = font
+	root.theme = theme
+
+	var top := HBoxContainer.new()
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 28.0
+	top.offset_top = 18.0
+	top.offset_right = -28.0
+	top.offset_bottom = 76.0
+	root.add_child(top)
+	var score_box := VBoxContainer.new()
+	score_box.add_theme_constant_override("separation", 2)
+	top.add_child(score_box)
+	var score_caption := _label("SCORE", 13, Color("74816d"))
+	score_box.add_child(score_caption)
+	score_label = _label("0", 31, Color("283d30"))
+	score_box.add_child(score_label)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(spacer)
+	var next_box := VBoxContainer.new()
+	next_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	next_box.add_theme_constant_override("separation", 2)
+	top.add_child(next_box)
+	var next_caption := _label("NEXT", 13, Color("74816d"))
+	next_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	next_box.add_child(next_caption)
+	next_label = _label("", 17, Color("283d30"))
+	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	next_box.add_child(next_label)
+
+	hint_label = _label("화면을 눌러 과일을 떨어뜨리세요", 16, Color("485847"))
+	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint_label.anchor_left = 0.05
+	hint_label.anchor_top = 0.94
+	hint_label.anchor_right = 0.95
+	hint_label.anchor_bottom = 0.99
+	root.add_child(hint_label)
+
+	overlay = PanelContainer.new()
+	overlay.anchor_left = 0.5
+	overlay.anchor_top = 0.5
+	overlay.anchor_right = 0.5
+	overlay.anchor_bottom = 0.5
+	overlay.offset_left = -205
+	overlay.offset_top = -145
+	overlay.offset_right = 205
+	overlay.offset_bottom = 145
+	overlay.add_theme_stylebox_override("panel", _panel_style())
+	root.add_child(overlay)
+	var box := VBoxContainer.new()
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.add_theme_constant_override("separation", 15)
+	overlay.add_child(box)
+	overlay_title = _label("수박게임", 29, Color("283d30"))
+	overlay_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(overlay_title)
+	overlay_text = _label("같은 과일끼리 합쳐 더 큰 과일을 만드세요!\n과일이 위쪽 선을 넘으면 게임이 끝납니다.", 15, Color("60705e"))
+	overlay_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(overlay_text)
+	start_button = Button.new()
+	start_button.text = "게임 시작"
+	start_button.custom_minimum_size = Vector2(245, 50)
+	start_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	start_button.add_theme_font_size_override("font_size", 17)
+	start_button.add_theme_color_override("font_color", Color("263b2d"))
+	start_button.add_theme_stylebox_override("normal", _button_style(Color("f4c84c")))
+	start_button.add_theme_stylebox_override("hover", _button_style(Color("f8d56d")))
+	start_button.pressed.connect(_start_game)
+	box.add_child(start_button)
+
+
+func _label(text_value: String, size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	return label
+
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("fffdf5")
+	style.border_color = Color("d5c89e")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(22)
+	style.content_margin_left = 25
+	style.content_margin_right = 25
+	style.content_margin_top = 22
+	style.content_margin_bottom = 22
+	return style
+
+
+func _button_style(color: Color) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(13)
+	return style
+
+
+func _reset_round() -> void:
+	for fruit in fruits:
+		if is_instance_valid(fruit):
+			fruit.queue_free()
+	fruits.clear()
+	active_drop = null
+	drop_stable_time = 0.0
+	score = 0
+	dropped_count = 0
+	next_level = rng.randi_range(0, DROP_LIMIT - 1)
+	current_x = 360.0
+	danger_time = 0.0
+	_update_hud()
+
+
+func _start_game() -> void:
+	_reset_round()
+	game_started = true
+	game_over = false
+	overlay.visible = false
+	start_button.text = "다시 도전"
+	preview_visual.visible = true
+	hint_label.text = "화면을 눌러 과일을 떨어뜨리세요"
+	queue_redraw()
+
+
+func _drop_fruit(x: float) -> void:
+	if is_instance_valid(active_drop):
+		return
+	var fruit := _make_fruit(next_level, Vector2(x, FIELD_TOP + _radius(next_level) + 4.0), false)
+	fruit.set_meta("dropping", true)
+	active_drop = fruit
+	drop_stable_time = 0.0
+	preview_visual.visible = false
+	hint_label.text = "과일이 안정될 때까지 잠시 기다려 주세요."
+	danger_time = 0.0
+	dropped_count += 1
+	next_level = rng.randi_range(0, DROP_LIMIT - 1)
+	_update_preview()
+	_update_hud()
+
+
+func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
+	var body := RigidBody2D.new()
+	body.position = at
+	body.mass = maxf(0.4, _radius(level) / 35.0)
+	body.gravity_scale = 1.0
+	body.linear_damp = 0.15
+	body.angular_damp = 0.8
+	body.continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY
+	body.contact_monitor = true
+	body.max_contacts_reported = 8
+	body.set_meta("level", level)
+	body.set_meta("settled", settled)
+	body.set_meta("merging", false)
+	var circle := CircleShape2D.new()
+	circle.radius = _radius(level) * COLLISION_RADIUS_SCALE
+	var collider := CollisionShape2D.new()
+	collider.shape = circle
+	body.add_child(collider)
+	var visual := Node2D.new()
+	visual.set_script(load("res://scripts/fruit_visual.gd"))
+	visual.set_meta("level", level)
+	body.add_child(visual)
+	body.body_entered.connect(_on_fruit_contact.bind(body))
+	add_child(body)
+	fruits.append(body)
+	return body
+
+
+func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
+	if not game_started or game_over or not is_instance_valid(source) or not is_instance_valid(other):
+		return
+	if not other is RigidBody2D or not other.has_meta("level"):
+		source.set_meta("settled", true)
+		return
+	source.set_meta("settled", true)
+	other.set_meta("settled", true)
+	if int(source.get_meta("level")) != int(other.get_meta("level")):
+		return
+	if source.get_meta("merging", false) or other.get_meta("merging", false):
+		return
+	if source.get_instance_id() > other.get_instance_id():
+		return
+	source.set_meta("merging", true)
+	other.set_meta("merging", true)
+	_merge_fruits.call_deferred(source, other)
+
+
+func _merge_fruits(first: RigidBody2D, second: RigidBody2D) -> void:
+	if not is_instance_valid(first) or not is_instance_valid(second):
+		return
+	var old_level := int(first.get_meta("level"))
+	var continues_active_drop := first == active_drop or second == active_drop
+	var merge_position := (first.global_position + second.global_position) * 0.5
+	fruits.erase(first)
+	fruits.erase(second)
+	first.queue_free()
+	second.queue_free()
+	var resulting_level := old_level + 1
+	score += MERGE_SCORES[resulting_level]
+	if resulting_level < FRUIT_RADII.size():
+		var merged := _make_fruit(resulting_level, merge_position, true)
+		merged.linear_velocity = Vector2(0.0, -38.0)
+		merged.apply_torque_impulse(rng.randf_range(-8.0, 8.0))
+		if continues_active_drop:
+			active_drop = merged
+			drop_stable_time = 0.0
+	elif continues_active_drop:
+		_release_drop_lock()
+	_update_hud()
+	queue_redraw()
+
+
+func _update_hud() -> void:
+	if not is_instance_valid(score_label):
+		return
+	score_label.text = str(score)
+	next_label.text = "%s  ●" % FRUIT_NAMES[next_level]
+	_update_preview()
+	queue_redraw()
+
+
+func _update_preview() -> void:
+	if not is_instance_valid(preview_visual):
+		return
+	preview_visual.position = Vector2(current_x, 148.0)
+	preview_visual.set_meta("level", next_level)
+	preview_visual.queue_redraw()
+
+
+func _end_game() -> void:
+	if game_over:
+		return
+	game_over = true
+	game_started = false
+	active_drop = null
+	drop_stable_time = 0.0
+	preview_visual.visible = false
+	best_score = maxi(best_score, score)
+	for fruit in fruits:
+		if is_instance_valid(fruit):
+			fruit.freeze = true
+	overlay.visible = true
+	overlay_title.text = "게임 종료"
+	overlay_text.text = "점수  %d점\n떨어뜨린 과일  %d개\n최고 기록  %d점" % [score, dropped_count, best_score]
+	start_button.text = "다시 도전"
+	hint_label.text = "게임 종료! 다시 도전해 보세요."
+	_send_result()
+	queue_redraw()
+
+
+func _send_result() -> void:
+	if not OS.has_feature("web"):
+		return
+	var message := {"type": "watermelon-result", "score": score}
+	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin);" % JSON.stringify(message))
+
+
+func _radius(level: int) -> float:
+	return FRUIT_RADII[clampi(level, 0, FRUIT_RADII.size() - 1)]
+
+
+func _draw() -> void:
+	draw_rect(Rect2(0, 0, 720, 960), Color("f4f1e5"))
+	draw_rect(Rect2(32, 124, 656, 790), Color("e6eadc"))
+	draw_rect(Rect2(58, 168, 604, 740), Color("fffdf6"))
+	draw_rect(Rect2(FIELD_LEFT, FIELD_TOP, FIELD_RIGHT - FIELD_LEFT, FIELD_BOTTOM - FIELD_TOP), Color("f8f5e9"))
+	draw_rect(Rect2(FIELD_LEFT - 10, FIELD_TOP, 20, FIELD_BOTTOM - FIELD_TOP), Color("bdab82"))
+	draw_rect(Rect2(FIELD_RIGHT - 10, FIELD_TOP, 20, FIELD_BOTTOM - FIELD_TOP), Color("bdab82"))
+	draw_rect(Rect2(FIELD_LEFT, FIELD_BOTTOM - 12, FIELD_RIGHT - FIELD_LEFT, 24), Color("bdab82"))
+	draw_line(Vector2(FIELD_LEFT, DANGER_LINE), Vector2(FIELD_RIGHT, DANGER_LINE), Color(0.90, 0.35, 0.31, 0.7), 2.0, true)
+	if game_started and not game_over and not is_instance_valid(active_drop):
+		draw_line(Vector2(current_x, 125), Vector2(current_x, 174), Color("87957c"), 2.0, true)
