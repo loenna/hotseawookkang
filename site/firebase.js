@@ -425,7 +425,7 @@ if (!firebaseConfigured) {
 		},
 		(error) => {
 			console.error("Watermelon leaderboard read failed", error);
-			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙과 색인을 확인해 주세요.");
+			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
 			watermelonRankingSnapshot = null;
 			if (activeGameKey === "watermelon") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
@@ -616,7 +616,7 @@ if (!firebaseConfigured) {
 				: "수박게임 기록을 확인했습니다. 기존 최고 기록을 유지합니다.";
 		} catch (error) {
 			console.error("Watermelon result save failed", error);
-			rankMessage.textContent = "수박게임 기록을 저장하지 못했습니다. Firestore 규칙을 확인해 주세요.";
+			rankMessage.textContent = "수박게임 기록을 저장하지 못했습니다. 제작자에게 문의바랍니다.";
 		}
 	}
 
