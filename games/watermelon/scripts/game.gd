@@ -85,6 +85,8 @@ func _input(event: InputEvent) -> void:
 		queue_redraw()
 	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_drop_fruit(clampf(get_local_mouse_position().x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level)))
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed and touch_aiming:
+		_finish_touch_aim()
 	elif event is InputEventScreenTouch:
 		if event.pressed:
 			if is_instance_valid(active_drop):
@@ -92,13 +94,19 @@ func _input(event: InputEvent) -> void:
 			touch_aiming = true
 			touch_index = event.index
 			_set_touch_aim(event.position)
-		elif touch_aiming and event.index == touch_index:
+		elif touch_aiming:
 			_set_touch_aim(event.position)
-			touch_aiming = false
-			touch_index = -1
-			_drop_fruit(current_x)
+			_finish_touch_aim()
 	elif event is InputEventScreenDrag and touch_aiming and event.index == touch_index:
 		_set_touch_aim(event.position)
+
+
+func _finish_touch_aim() -> void:
+	if not touch_aiming:
+		return
+	touch_aiming = false
+	touch_index = -1
+	_drop_fruit(current_x)
 
 
 func _set_touch_aim(screen_position: Vector2) -> void:
