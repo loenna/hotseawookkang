@@ -6,8 +6,8 @@ const FIELD_TOP := 188.0
 const FIELD_BOTTOM := 886.0
 const DANGER_LINE := 196.0
 const FRUIT_RADII := [19.0, 25.0, 32.0, 40.0, 49.0, 59.0, 70.0, 82.0, 95.0, 110.0, 126.0]
-const COLLISION_RADIUS_SCALE := 0.88
-const FRUIT_NAMES := ["체리", "딸기", "포도", "귤", "감", "사과", "배", "복숭아", "파인애플", "멜론", "수박"]
+const COLLISION_RADIUS_SCALE := 0.92
+const FRUIT_NAMES := ["체리", "딸기", "포도", "한라봉", "감", "사과", "배", "복숭아", "파인애플", "멜론", "수박"]
 const FRUIT_COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "73b85a", "329d58"]
 const MERGE_SCORES := [0, 1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
 const DROP_LIMIT := 5
@@ -342,13 +342,18 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	body.set_meta("level", level)
 	body.set_meta("settled", settled)
 	body.set_meta("merging", false)
-	var circle := CircleShape2D.new()
-	circle.radius = _radius(level) * COLLISION_RADIUS_SCALE
 	var collider := CollisionShape2D.new()
-	collider.shape = circle
-	body.add_child(collider)
 	if level == 8:
-		_add_pineapple_crown_colliders(body)
+		var pineapple_shape := ConvexPolygonShape2D.new()
+		var body_radius := _radius(level) * 0.82 * COLLISION_RADIUS_SCALE
+		pineapple_shape.points = _ellipse_collision_points(body_radius, body_radius * 1.05)
+		collider.position = Vector2(0.0, _radius(level) * 0.10)
+		collider.shape = pineapple_shape
+	else:
+		var circle := CircleShape2D.new()
+		circle.radius = _radius(level) * COLLISION_RADIUS_SCALE
+		collider.shape = circle
+	body.add_child(collider)
 	var visual := Node2D.new()
 	visual.set_script(load("res://scripts/fruit_visual.gd"))
 	visual.set_meta("level", level)
@@ -357,27 +362,6 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	add_child(body)
 	fruits.append(body)
 	return body
-
-
-func _add_pineapple_crown_colliders(body: RigidBody2D) -> void:
-	var r := _radius(8)
-	var leaf_center := Vector2(0.0, -r * 0.73)
-	var leaf_size := r * 0.36
-	for index in range(5):
-		var leaf_angle := -PI * 0.5 + float(index - 2) * 0.38
-		var axis := Vector2(cos(leaf_angle), sin(leaf_angle))
-		var side := Vector2(-axis.y, axis.x)
-		var points := PackedVector2Array([
-			leaf_center - axis * leaf_size * 0.7,
-			leaf_center + axis * leaf_size * 0.45 + side * leaf_size * 0.38,
-			leaf_center + axis * leaf_size * 1.1,
-			leaf_center + axis * leaf_size * 0.35 - side * leaf_size * 0.38,
-		])
-		var leaf_shape := ConvexPolygonShape2D.new()
-		leaf_shape.points = points
-		var leaf_collider := CollisionShape2D.new()
-		leaf_collider.shape = leaf_shape
-		body.add_child(leaf_collider)
 
 
 func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
@@ -471,6 +455,14 @@ func _send_result() -> void:
 
 func _radius(level: int) -> float:
 	return FRUIT_RADII[clampi(level, 0, FRUIT_RADII.size() - 1)]
+
+
+func _ellipse_collision_points(radius_x: float, radius_y: float, segments: int = 32) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for index in range(segments):
+		var angle := TAU * float(index) / float(segments)
+		points.append(Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
+	return points
 
 
 func _draw() -> void:

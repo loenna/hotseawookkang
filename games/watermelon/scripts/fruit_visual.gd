@@ -89,8 +89,9 @@ func _draw_grapes(r: float, color: Color) -> void:
 
 
 func _draw_citrus(r: float, color: Color) -> void:
-	_draw_shape(_ellipse_points(r * 0.90, r * 0.90), color)
-	draw_circle(Vector2(0, -r * 0.84), r * 0.10, color.lightened(0.06))
+	var hallabong_outline := _ellipse_points(r * 0.90, r * 0.90)
+	hallabong_outline.append_array(_ellipse_points(r * 0.15, r * 0.15, Vector2(0, -r * 0.82), 20))
+	_draw_shape(Geometry2D.convex_hull(hallabong_outline), color)
 	_draw_leaf(Vector2(r * 0.18, -r * 0.82), r * 0.23, Color("75ad46"), 0.45)
 	draw_circle(Vector2(-r * 0.45, -r * 0.18), r * 0.13, Color(1, 0.9, 0.63, 0.35))
 
@@ -140,12 +141,16 @@ func _draw_pineapple(r: float, color: Color) -> void:
 func _draw_melon(r: float, color: Color) -> void:
 	var body := _ellipse_points(r * 0.90, r * 0.90)
 	_draw_shape(body, color.lightened(0.12))
-	for x_factor in [-0.72, -0.38, 0.0, 0.38, 0.72]:
-		var x: float = r * float(x_factor)
-		draw_arc(Vector2(x, 0), r * 0.72, -PI * 0.42, PI * 0.42, 24, Color("5e9d43"), maxf(1.0, r * 0.035), true)
-	for y_factor in [-0.55, -0.2, 0.2, 0.55]:
-		var y: float = r * float(y_factor)
-		draw_arc(Vector2(0, y), r * 0.78, PI * 0.12, PI * 0.88, 24, Color(0.36, 0.61, 0.27, 0.56), maxf(1.0, r * 0.025), true)
+	var stripe_factors := [-0.72, -0.36, 0.0, 0.36, 0.72]
+	for stripe_factor in stripe_factors:
+		var stripe := PackedVector2Array()
+		for index in range(25):
+			var t := -0.78 + float(index) * 1.56 / 24.0
+			var inside_width := sqrt(maxf(0.0, 0.86 * 0.86 - t * t))
+			var bend := 0.06 * sin((t + 0.78) / 1.56 * PI)
+			var x := (float(stripe_factor) * inside_width + bend) * r
+			stripe.append(Vector2(x, t * r))
+		draw_polyline(stripe, Color("5e9d43"), maxf(1.2, r * 0.028), true)
 
 
 func _draw_watermelon(r: float, color: Color) -> void:
