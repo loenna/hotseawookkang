@@ -129,6 +129,11 @@ function renderActiveRanking() {
 		renderWatermelonLeaderboard(activeLeaderboard, watermelonRankingSnapshot);
 		return;
 	}
+	if (activeGameKey !== "luck") {
+		activeRankTitle.textContent = "미니 게임 랭킹";
+		showEmptyRanking(activeLeaderboard, "플레이할 게임을 선택해 주세요.");
+		return;
+	}
 	activeRankTitle.textContent = "운빨 도전 랭킹";
 	if (!luckRankingSnapshot) {
 		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
@@ -139,6 +144,8 @@ function renderActiveRanking() {
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
 	activeGameKey = ["luck", "watermelon"].includes(event.detail.game) ? event.detail.game : null;
+	activeRankTitle.textContent = activeGameKey === "watermelon" ? "수박게임 랭킹" : "운빨 도전 랭킹";
+	showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
 	if (activeGameKey) renderActiveRanking();
 });
 
@@ -402,28 +409,24 @@ if (!firebaseConfigured) {
 		(snapshot) => {
 			luckRankingSnapshot = snapshot;
 			renderLuckLeaderboard(luckLeaderboard, snapshot);
-			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") renderActiveRanking();
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
 			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
 			luckRankingSnapshot = null;
-			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 	onSnapshot(watermelonQuery,
 		(snapshot) => {
 			watermelonRankingSnapshot = snapshot;
 			renderWatermelonLeaderboard(watermelonLeaderboard, snapshot);
-			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "watermelon") renderActiveRanking();
 		},
 		(error) => {
 			console.error("Watermelon leaderboard read failed", error);
 			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. Firestore 규칙과 색인을 확인해 주세요.");
 			watermelonRankingSnapshot = null;
-			activeGameKey = gameFrame.dataset.game || null;
 			if (activeGameKey === "watermelon") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 
