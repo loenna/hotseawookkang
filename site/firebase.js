@@ -36,6 +36,7 @@ const rankFootMessage = document.querySelector("#rankFootMessage");
 const guestbookForm = document.querySelector("#guestbookForm");
 const guestbookMessageInput = document.querySelector("#guestbookMessage");
 const guestbookStatus = document.querySelector("#guestbookStatus");
+const guestbookComposeTitle = document.querySelector("#guestbookComposeTitle");
 const guestbookList = document.querySelector("#guestbookList");
 const guestbookSubmit = document.querySelector("#guestbookSubmit");
 const guestbookCancelEdit = document.querySelector("#guestbookCancelEdit");
@@ -133,19 +134,34 @@ if (!firebaseConfigured) {
 	}
 
 	function updateGuestbookAvailability() {
-		guestbookForm.hidden = !currentUser || !hasProfile;
 		if (!currentUser) {
+			guestbookComposeTitle.hidden = false;
+			guestbookComposeTitle.textContent = "방명록 남기기";
+			guestbookForm.hidden = true;
 			guestbookStatus.textContent = "방명록은 누구나 볼 수 있습니다. 글을 쓰려면 상단에서 로그인해 주세요.";
 			return;
 		}
 		if (!hasProfile) {
+			guestbookComposeTitle.hidden = false;
+			guestbookComposeTitle.textContent = "방명록 남기기";
+			guestbookForm.hidden = true;
 			guestbookStatus.textContent = "글을 쓰려면 플레이어 계정에서 닉네임을 먼저 등록해 주세요.";
+			return;
+		}
+		if (editingGuestbookId) {
+			guestbookComposeTitle.hidden = false;
+			guestbookComposeTitle.textContent = "방명록 수정";
+			guestbookForm.hidden = false;
+			guestbookStatus.textContent = "글을 수정하고 있습니다.";
 			return;
 		}
 		const todayId = `${currentUser.uid}_${getKoreaDayKey()}`;
 		const alreadyPostedToday = guestbookSnapshot?.docs.some((entry) => entry.id === todayId);
+		guestbookComposeTitle.hidden = Boolean(alreadyPostedToday);
+		guestbookComposeTitle.textContent = "방명록 남기기";
+		guestbookForm.hidden = Boolean(alreadyPostedToday);
 		guestbookStatus.textContent = alreadyPostedToday
-			? "오늘 작성한 글이 있습니다. 내 글을 수정하거나 삭제할 수 있으며, 삭제하면 오늘 다시 쓸 수 있습니다."
+			? "오늘 작성한 글이 있습니다."
 			: "계정당 하루 한 번 작성할 수 있습니다. 작성한 글은 수정하거나 삭제할 수 있습니다.";
 	}
 
@@ -202,7 +218,7 @@ if (!firebaseConfigured) {
 					guestbookCharacterCount.textContent = `${guestbookMessageInput.value.length} / 300`;
 					guestbookSubmit.textContent = "수정 저장";
 					guestbookCancelEdit.hidden = false;
-					guestbookStatus.textContent = "글을 수정하고 있습니다.";
+					updateGuestbookAvailability();
 					guestbookMessageInput.focus();
 				});
 				const deleteButton = document.createElement("button");
@@ -248,7 +264,8 @@ if (!firebaseConfigured) {
 		const nickname = nicknameInput.value.trim();
 		guestbookSubmit.disabled = true;
 		try {
-			if (editingGuestbookId) {
+			const wasEditing = Boolean(editingGuestbookId);
+			if (wasEditing) {
 				await updateDoc(doc(db, "guestbook", editingGuestbookId), {
 					nickname,
 					message,
@@ -273,6 +290,13 @@ if (!firebaseConfigured) {
 			guestbookSubmit.textContent = "방명록 쓰기";
 			guestbookCancelEdit.hidden = true;
 			guestbookCharacterCount.textContent = "0 / 300";
+			if (!wasEditing) {
+				guestbookComposeTitle.hidden = true;
+				guestbookForm.hidden = true;
+				guestbookStatus.textContent = "오늘 작성한 글이 있습니다.";
+			} else {
+				updateGuestbookAvailability();
+			}
 		} catch (error) {
 			console.error("Guestbook save failed", error);
 			guestbookStatus.textContent = !editingGuestbookId
