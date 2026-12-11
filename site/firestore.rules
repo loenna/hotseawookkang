@@ -51,5 +51,58 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
       }
     }
+
+    match /guestbook/{entryId} {
+      allow read: if true;
+      allow create: if request.auth != null
+        && exists(/databases/$(database)/documents/players/$(request.auth.uid))
+        && entryId == request.auth.uid + "_" + koreaDayKey(request.time)
+        && validGuestbookEntry()
+        && request.resource.data.dayKey == koreaDayKey(request.time)
+        && request.resource.data.createdAt == request.time;
+      allow update: if request.auth != null
+        && resource.data.authorUid == request.auth.uid
+        && entryId == resource.data.authorUid + "_" + resource.data.dayKey
+        && validGuestbookEntry()
+        && request.resource.data.authorUid == resource.data.authorUid
+        && request.resource.data.dayKey == resource.data.dayKey
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if request.auth != null
+        && resource.data.authorUid == request.auth.uid
+        && entryId == resource.data.authorUid + "_" + resource.data.dayKey;
+
+      function validGuestbookEntry() {
+        return request.resource.data.keys().hasAll([
+            'authorUid', 'nickname', 'message', 'dayKey', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'authorUid', 'nickname', 'message', 'dayKey', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() >= 2
+          && request.resource.data.nickname.size() <= 16
+          && request.resource.data.nickname == get(
+            /databases/$(database)/documents/players/$(request.auth.uid)
+          ).data.nickname
+          && request.resource.data.message is string
+          && request.resource.data.message.size() >= 1
+          && request.resource.data.message.size() <= 300
+          && request.resource.data.dayKey is string
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      function koreaDayKey(time) {
+        let koreaTime = time + duration.value(9, 'h');
+        let month = koreaTime.month() < 10
+          ? '0' + string(koreaTime.month())
+          : string(koreaTime.month());
+        let day = koreaTime.day() < 10
+          ? '0' + string(koreaTime.day())
+          : string(koreaTime.day());
+        return string(koreaTime.year()) + month + day;
+      }
+    }
   }
 }
