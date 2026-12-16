@@ -5,6 +5,8 @@ const ART_SCALE := 960.0 / 1672.0
 const TRAY_Y := 765.0 * ART_SCALE
 const CUP_Y := 684.0 * ART_SCALE
 const CUP_SPACING := 221.0 * ART_SCALE
+const SPARKLE_PERIOD := 1.6
+const OPEN_DURATION := 0.42
 const ART := {
 	"dog_happy": preload("res://art/dog_happy.png"),
 	"dog_sad": preload("res://art/dog_sad.png"),
@@ -27,6 +29,7 @@ const UI_FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 var rng := RandomNumberGenerator.new()
 var phase := "ready"
 var phase_time := 0.0
+var sparkle_time := 0.0
 var tray_position := Vector2(-320.0, TRAY_Y)
 var snack_cup := 0
 var selected_cup := -1
@@ -50,6 +53,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	sparkle_time = fmod(sparkle_time + delta, SPARKLE_PERIOD)
 	phase_time += delta
 	match phase:
 		"enter":
@@ -59,17 +63,20 @@ func _process(delta: float) -> void:
 			if t >= 1.0:
 				phase = "choose"
 				phase_time = 0.0
-				message_label.text = "간식이 든 컵 하나를 골라주세요!"
+				message_label.text = "간식이 든 컵 하나를 골라주세요."
+		"opening":
+			if phase_time >= OPEN_DURATION:
+				_finish_opening()
 		"nibble":
 			if phase_time >= 0.95:
 				phase = "exit"
 				phase_time = 0.0
-				message_label.text = "쟁반이 지나가고 다음 라운드가 시작됩니다."
+				message_label.text = ""
 		"sad_react":
 			if phase_time >= 3.0:
 				phase = "game_over"
 				phase_time = 0.0
-				message_label.text = "도전이 끝났어요."
+				message_label.text = "도전이 끝났습니다."
 				_show_results()
 		"exit":
 			tray_position.x += 1320.0 * delta
@@ -124,17 +131,24 @@ func _choose_cup(cup_index: int) -> void:
 	if phase != "choose":
 		return
 	selected_cup = cup_index
-	if cup_index == snack_cup:
+	phase = "opening"
+	phase_time = 0.0
+	message_label.text = ""
+	queue_redraw()
+
+
+func _finish_opening() -> void:
+	if selected_cup == snack_cup:
 		successful_rounds += 1
 		dog_mood = "happy"
 		phase = "nibble"
 		phase_time = 0.0
-		message_label.text = "정답! 강아지가 맛있게 냠냠 먹어요!"
+		message_label.text = ""
 	else:
 		dog_mood = "sad"
 		phase = "sad_react"
 		phase_time = 0.0
-		message_label.text = "앗, 간식이 없었어요… 강아지가 속상해해요."
+		message_label.text = ""
 	_update_hud()
 	queue_redraw()
 
@@ -146,7 +160,7 @@ func _begin_round() -> void:
 	phase = "enter"
 	phase_time = 0.0
 	dog_mood = "normal"
-	message_label.text = "쟁반이 도착하면 간식 컵을 골라주세요."
+	message_label.text = ""
 	queue_redraw()
 
 
@@ -163,7 +177,7 @@ func _start_game() -> void:
 func _show_results() -> void:
 	result_panel.visible = true
 	if successful_rounds == 0:
-		result_text_label.text = "연속 성공 0회\n첫 선택의 정답 확률은 50.0000%였습니다."
+		result_text_label.text = "연속 성공 0회\n랭킹에 기록되지 않습니다."
 	else:
 		result_text_label.text = "연속 성공  %d회\n마지막 누적 성공 확률  %s" % [successful_rounds, _format_probability()]
 	_send_result_to_site()
@@ -242,10 +256,10 @@ func _build_ui() -> void:
 	start_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	start_box.add_theme_constant_override("separation", 13)
 	start_panel.add_child(start_box)
-	var title := _make_label("너의 운빨을 증명해라!", 28, Color(0.15, 0.23, 0.19))
+	var title := _make_label("당신의 운빨을 증명하라!", 28, Color(0.15, 0.23, 0.19))
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	start_box.add_child(title)
-	var intro := _make_label("컵 두 개 중 하나에 간식이 있어요.\n맞히면 강아지가 먹고 다음 라운드로!", 15, Color(0.38, 0.45, 0.40))
+	var intro := _make_label("컵 두 개 중 하나에 간식이 있어요.\n맞히면 꼬맹이가 먹고 다음 라운드로!", 15, Color(0.38, 0.45, 0.40))
 	intro.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	start_box.add_child(intro)
 	var start_button := _make_button("운빨 도전 시작", true)
@@ -344,7 +358,7 @@ func _draw() -> void:
 	_draw_dog()
 	draw_texture(ART["table"], Vector2(0, 617))
 	if phase != "ready":
-		_draw_tray_and_cups()
+		_draw_tray_and_cups(origin, zoom)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -373,6 +387,16 @@ func _draw_heart(start: Vector2, delay: float, drift: float) -> void:
 			var shade := int(HEART[row][col])
 			if shade > 0:
 				draw_rect(Rect2((corner + Vector2(col, row) * px).round(), Vector2.ONE * px), palette[shade])
+
+
+func _draw_sparkle(star: Texture2D, center: Vector2, offset: float) -> void:
+	# A quick glint followed by a slower fade, independent of round transitions.
+	var cycle := fmod(sparkle_time / SPARKLE_PERIOD + offset, 1.0)
+	var pulse := smoothstep(0.0, 0.16, cycle) * (1.0 - smoothstep(0.16, 0.54, cycle))
+	var size := (star.get_size() * lerpf(0.56, 1.24, pulse) / 2.0).round() * 2.0
+	var light := 1.0 + 0.42 * pulse
+	var tint := Color(light, light, light, lerpf(0.38, 1.0, pulse))
+	draw_texture_rect(star, Rect2(center - size * 0.5, size), false, tint)
 
 
 func _draw_dog() -> void:
@@ -404,26 +428,36 @@ func _draw_dog() -> void:
 				draw_rect(Rect2(tear + Vector2(-6, 12), Vector2(24, 12)), Color("5fb2e4"))
 				draw_rect(Rect2(tear + Vector2(0, 6), Vector2(6, 12)), Color.WHITE)
 	else:
-		draw_texture(ART["sparkle_0"], Vector2(543, 150))
-		draw_texture(ART["sparkle_1"], Vector2(1092, 201))
+		_draw_sparkle(ART["sparkle_0"], Vector2(573, 185), 0.0)
+		_draw_sparkle(ART["sparkle_1"], Vector2(1122, 236), 0.5)
 		draw_texture(ART["dog"], Vector2(633, 59))
 
 
-func _draw_tray_and_cups() -> void:
+func _draw_tray_and_cups(origin: Vector2, zoom: float) -> void:
 	var dx := (tray_position.x - DESIGN_SIZE.x / 2.0) / ART_SCALE
 	draw_texture_rect(ART["tray"], Rect2(286 + dx, 662, 1084, 206), false)
+	var snack := Vector2(_cup_center(snack_cup).x / ART_SCALE - 16, 770)
+	# Draw the treat behind the lifting cup, only on a correct pick.
+	if phase == "opening" and selected_cup == snack_cup:
+		draw_texture_rect(ART["chew"], Rect2(snack - Vector2(70, 36.5), Vector2(140, 73)), false)
 	for index in range(2):
-		if index == selected_cup:
-			continue
 		var key := "cup_red" if index == 0 else "cup_blue"
 		var center := _cup_center(index) / ART_SCALE
-		draw_texture(ART[key], center - Vector2(172, 131))
-	var snack := Vector2(_cup_center(snack_cup).x / ART_SCALE - 16, 770)
+		if index != selected_cup:
+			draw_texture(ART[key], center - Vector2(172, 131))
+		elif phase == "opening":
+			var t := clampf(phase_time / OPEN_DURATION, 0.0, 1.0)
+			var side := -1.0 if index == 0 else 1.0
+			var lift := smoothstep(0.0, 0.86, t)
+			var angle := side * deg_to_rad(17.0) * smoothstep(0.0, 0.68, t)
+			var pivot := center + Vector2(side * 92.0 * lift, -196.0 * lift)
+			var opacity := 1.0 - smoothstep(0.62, 1.0, t)
+			draw_set_transform(origin + pivot * zoom, angle, Vector2.ONE * zoom)
+			draw_texture(ART[key], Vector2(-172, -131), Color(1, 1, 1, opacity))
+			draw_set_transform(origin, 0.0, Vector2.ONE * zoom)
 	if phase == "nibble" and phase_time < 0.82:
 		var t := clampf((phase_time - 0.18) / 0.60, 0.0, 1.0)
 		snack = snack.lerp(_happy_offset() + Vector2(156, 444), t)
 		snack.y -= sin(t * PI) * 96.0
 		var size := Vector2(140, 73) * (1.0 - 0.55 * t)
 		draw_texture_rect(ART["chew"], Rect2(snack - size / 2.0, size), false)
-	elif phase in ["sad_react", "game_over"]:
-		draw_texture_rect(ART["chew"], Rect2(snack.x - 70, 677, 140, 73), false)

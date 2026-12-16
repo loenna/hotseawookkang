@@ -1,6 +1,6 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://ddchfddvjneu4"]
 
-[ext_resource type="Script" path="res://scripts/game.gd" id="1_game"]
+[ext_resource type="Script" uid="uid://cq8bnopsto256" path="res://scripts/game.gd" id="1_game"]
 
-[node name="LuckySnackGame" type="Node2D"]
+[node name="LuckySnackGame" type="Node2D" unique_id=884135778]
 script = ExtResource("1_game")
