@@ -352,9 +352,7 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	var collider := CollisionShape2D.new()
 	if level == 8:
 		var pineapple_shape := ConvexPolygonShape2D.new()
-		var body_radius := _radius(level) * 0.82 * COLLISION_RADIUS_SCALE
-		pineapple_shape.points = _ellipse_collision_points(body_radius, body_radius * 1.05)
-		collider.position = Vector2(0.0, _radius(level) * 0.10)
+		pineapple_shape.points = FruitVisual.pineapple_body_points(_radius(level))
 		collider.shape = pineapple_shape
 	else:
 		var circle := CircleShape2D.new()
@@ -470,14 +468,6 @@ func _send_result() -> void:
 
 func _radius(level: int) -> float:
 	return FRUIT_RADII[clampi(level, 0, FRUIT_RADII.size() - 1)]
-
-
-func _ellipse_collision_points(radius_x: float, radius_y: float, segments: int = 32) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	for index in range(segments):
-		var angle := TAU * float(index) / float(segments)
-		points.append(Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
-	return points
 
 
 func _draw() -> void:

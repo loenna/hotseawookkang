@@ -131,13 +131,16 @@ func _draw_peach(r: float, color: Color) -> void:
 	_draw_leaf(Vector2(0, -r * 0.77), r * 0.26, Color("69a442"), -0.4)
 
 
+static func pineapple_body_points(r: float) -> PackedVector2Array:
+	return _ellipse_points(r * 0.82, r * 0.82 * 1.05, Vector2(0, r * 0.10))
+
+
 func _draw_pineapple(r: float, color: Color) -> void:
 	for index in range(5):
 		var leaf_angle := -PI * 0.5 + float(index - 2) * 0.38
 		var leaf_color := Color("57943d" if index % 2 == 0 else "77ad43")
 		_draw_leaf(Vector2(0, -r * 0.73), r * 0.36, leaf_color, leaf_angle)
-	var body := _ellipse_points(r * 0.82, r * 0.82 * 1.05, Vector2(0, r * 0.10))
-	_draw_shape(body, color)
+	_draw_shape(pineapple_body_points(r), color)
 	for band in range(-1, 2):
 		var x := float(band) * r * 0.28
 		draw_line(Vector2(x - r * 0.25, -r * 0.3), Vector2(x + r * 0.25, r * 0.48), Color(0.69, 0.46, 0.12, 0.32), maxf(1.0, r * 0.025), true)
@@ -173,18 +176,90 @@ func _draw_watermelon(r: float, color: Color) -> void:
 		draw_polyline(stripe, band_color, maxf(2.0, r * 0.07), true)
 
 
+const INK := Color("39252a")
+const TONGUE := Color("ff8890")
+
+
 func _draw_face(r: float, level: int) -> void:
-	var eye_radius := maxf(1.8, r * 0.075)
-	var eye_y := r * 0.06
-	var eye_spacing := r * (0.27 if level != 2 else 0.30)
-	draw_circle(Vector2(-eye_spacing, eye_y), eye_radius, Color("49332f"))
-	draw_circle(Vector2(eye_spacing, eye_y), eye_radius, Color("49332f"))
-	draw_circle(Vector2(-eye_spacing - eye_radius * 0.25, eye_y - eye_radius * 0.28), eye_radius * 0.25, Color.WHITE)
-	draw_circle(Vector2(eye_spacing - eye_radius * 0.25, eye_y - eye_radius * 0.28), eye_radius * 0.25, Color.WHITE)
-	draw_arc(Vector2(0, r * 0.18), r * 0.12, 0.15, PI - 0.15, 16, Color("633c38"), maxf(1.2, r * 0.035), true)
-	if level in [1, 7]:
-		draw_circle(Vector2(-r * 0.47, r * 0.22), r * 0.10, Color(1, 0.52, 0.62, 0.48))
-		draw_circle(Vector2(r * 0.47, r * 0.22), r * 0.10, Color(1, 0.52, 0.62, 0.48))
+	# Draw in a common coordinate system with a fruit radius of 100.
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * (r / 100.0))
+	var pen := maxf(4.0, 125.0 / r)
+	for side in [-1, 1]:
+		var x := float(side) * 27.0
+		var eye := Vector2(x, 5)
+		if level in [1, 3, 7, 9]:
+			draw_colored_polygon(_ellipse_points(10, 5, Vector2(side * 42, 19)), Color("ff7389aa"))
+		match level:
+			1, 10: # 딸기와 수박의 웃는 눈
+				draw_arc(eye + Vector2(0, 4), 9, PI + 0.1, TAU - 0.1, 16, INK, pen, true)
+			3: # 한라봉의 찡긋한 눈
+				_face_line([Vector2(x * 1.32, -3), Vector2(x * 0.72, 5), Vector2(x * 1.32, 12)], pen)
+			4: # 감의 무심한 눈
+				_face_line([eye - Vector2(10, 0), eye + Vector2(10, 0)], pen)
+			6: # 배의 졸린 눈
+				draw_arc(eye, 10, 0.2, PI - 0.2, 16, INK, pen, true)
+			7: # 복숭아의 하트 눈
+				var heart := PackedVector2Array()
+				for i in range(40):
+					var t := TAU * i / 40.0
+					heart.append(eye + Vector2(12 * pow(sin(t), 3), -10 * cos(t) + 4 * cos(2*t) + 2 * cos(3*t)))
+				draw_colored_polygon(heart, Color("ac244c"))
+			9: # 멜론의 별 눈
+				var star := PackedVector2Array()
+				for i in range(10):
+					star.append(eye + Vector2.UP.rotated(i * TAU / 10.0) * (14 if i % 2 == 0 else 7))
+				draw_colored_polygon(star, INK)
+				draw_circle(eye, 3, Color("fff593"))
+			_:
+				if level == 5 and side == 1:
+					draw_arc(eye + Vector2(0, 5), 10, PI + 0.2, TAU - 0.2, 16, INK, pen, true)
+				else:
+					var size := 10.0 if level in [0, 2] else 8.0
+					draw_circle(eye, size, INK, true, -1, true)
+					draw_circle(eye - Vector2.ONE * 2.5, size * 0.3, Color.WHITE)
+				if level == 8:
+					_face_line([Vector2(x * 1.42, -15), Vector2(x * 0.63, -7)], pen)
+	match level:
+		0: # 체리
+			draw_arc(Vector2(0, 16), 13, 0.1, PI - 0.1, 16, INK, pen, true)
+		1: # 딸기
+			_laugh(13)
+		2: # 포도
+			draw_circle(Vector2(0, 23), 9, INK, true, -1, true)
+		3: # 한라봉
+			draw_circle(Vector2(0, 27), 9, INK)
+			draw_circle(Vector2(0, 27), 6, TONGUE)
+			draw_arc(Vector2(0, 15), 15, 0.1, PI - 0.1, 16, INK, pen, true)
+		4: # 감
+			_face_line([Vector2(-10, 24), Vector2(10, 24)], pen)
+		5: # 사과
+			draw_arc(Vector2(-1, 14), 16, 0.05, PI - 0.68, 18, INK, pen, true)
+		6: # 배
+			draw_colored_polygon(_ellipse_points(6, 8, Vector2(0, 26)), INK)
+		7: # 복숭아
+			for x in [-7, 7]:
+				draw_arc(Vector2(x, 19), 7, 0, PI, 12, INK, pen, true)
+		8: # 파인애플
+			_face_line([Vector2(-15, 21), Vector2(-5, 28), Vector2(8, 28), Vector2(17, 16)], pen)
+		9: # 멜론
+			_face_line([Vector2(-11, 20), Vector2(0, 31), Vector2(11, 20)], pen)
+		10: # 수박
+			_laugh(22)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+func _face_line(points: Array[Vector2], width: float) -> void:
+	draw_polyline(PackedVector2Array(points), INK, width, true)
+	for point in points:
+		draw_circle(point, width * 0.5, INK, true, -1, true)
+
+
+func _laugh(size: float) -> void:
+	var mouth := PackedVector2Array()
+	for i in range(25):
+		mouth.append(Vector2(0, 16) + Vector2.RIGHT.rotated(PI * i / 24.0) * size)
+	draw_colored_polygon(mouth, INK)
+	draw_colored_polygon(_ellipse_points(size * 0.49, size * 0.21, Vector2(0, 16 + size * 0.66)), TONGUE)
 
 
 func _draw_leaf(center: Vector2, size: float, color: Color, angle: float) -> void:
@@ -210,7 +285,7 @@ func _draw_shape(points: PackedVector2Array, color: Color) -> void:
 	draw_circle(Vector2(-r * 0.28, -r * 0.30), maxf(1.8, r * 0.12), Color(1, 1, 1, 0.28))
 
 
-func _ellipse_points(radius_x: float, radius_y: float, center := Vector2.ZERO, segments := 36) -> PackedVector2Array:
+static func _ellipse_points(radius_x: float, radius_y: float, center := Vector2.ZERO, segments := 36) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for index in range(segments):
 		var angle := TAU * float(index) / float(segments)
