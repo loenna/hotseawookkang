@@ -11,6 +11,8 @@ import {
 	deleteDoc,
 	doc,
 	getDoc,
+	getDocs,
+	getCountFromServer,
 	getFirestore,
 	limit,
 	onSnapshot,
@@ -91,6 +93,14 @@ function getLuckRecordTime(player) {
 	return player.luckBestAt?.toMillis?.() ?? INITIAL_LUCK_RECORD_AT_MS;
 }
 
+function formatLuckRecord(player) {
+	return `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`;
+}
+
+function formatWatermelonRecord(player) {
+	return `${Number(player.watermelonBestScore || 0).toLocaleString("ko-KR")}점`;
+}
+
 function renderLuckLeaderboard(list, snapshot) {
 	const docs = [...snapshot.docs].sort((left, right) => {
 		const leftPlayer = left.data();
@@ -105,7 +115,7 @@ function renderLuckLeaderboard(list, snapshot) {
 	renderLeaderboard(
 		list,
 		topRecords,
-		(player) => `${Number(player.luckBestStreak || 0)}회 · ${formatProbability(player.luckBestProbability, player.luckBestStreak)}%`,
+		formatLuckRecord,
 		(player) => `${Number(player.luckBestStreak || 0)}:${getLuckRecordTime(player)}`,
 	);
 }
@@ -118,6 +128,9 @@ function formatProbability(savedProbability, streak) {
 }
 
 function renderActiveRanking() {
+	const mine = activeLeaderboard.nextElementSibling;
+	mine.hidden = true;
+	mine.replaceChildren();
 	if (!activeGameKey) {
 		activeRankTitle.textContent = "미니 게임 랭킹";
 		showEmptyRanking(activeLeaderboard, "플레이할 게임을 선택해 주세요.");
@@ -127,6 +140,9 @@ function renderActiveRanking() {
 	activeRankTitle.textContent = isWatermelon ? "수박게임 랭킹" : "운빨 도전 랭킹";
 	const source = isWatermelon ? watermelonLeaderboard : luckLeaderboard;
 	activeLeaderboard.replaceChildren(...Array.from(source.children, row => row.cloneNode(true)));
+	const personal = source.nextElementSibling;
+	mine.replaceChildren(...Array.from(personal.children, item => item.cloneNode(true)));
+	mine.hidden = personal.hidden;
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
@@ -355,17 +371,18 @@ if (!firebaseConfigured) {
 			errorItem.textContent = "방명록을 불러오지 못했습니다.";
 			guestbookList.append(errorItem);
 		});
+	const rankingLimit = 100;
 	const luckQuery = query(
 		collection(db, "players"),
 		where("luckBestStreak", ">", 0),
 		orderBy("luckBestStreak", "desc"),
-		limit(100),
+		limit(rankingLimit),
 	);
 	const watermelonQuery = query(
 		collection(db, "players"),
 		where("watermelonBestScore", ">", 0),
 		orderBy("watermelonBestScore", "desc"),
-		limit(100),
+		limit(rankingLimit),
 	);
 
 	function getWatermelonRecordTime(player) {
@@ -385,30 +402,103 @@ if (!firebaseConfigured) {
 		renderLeaderboard(
 			list,
 			{ empty: snapshot.empty, docs: docs.slice(0, 10) },
-			(player) => `${Number(player.watermelonBestScore || 0).toLocaleString("ko-KR")}점`,
+			formatWatermelonRecord,
 			(player) => `${Number(player.watermelonBestScore || 0)}:${getWatermelonRecordTime(player)}`,
 		);
+	}
+
+	const personalBoards = [
+		{ game: "luck", list: luckLeaderboard, field: "luckBestStreak", time: getLuckRecordTime, format: formatLuckRecord },
+		{ game: "watermelon", list: watermelonLeaderboard, field: "watermelonBestScore", time: getWatermelonRecordTime, format: formatWatermelonRecord },
+	];
+	let stopProfileWatch;
+	let myProfile = null;
+
+	function showPersonalRank(board, rank, player) {
+		const panel = board.list.nextElementSibling;
+		panel.replaceChildren();
+		panel.hidden = !rank;
+		if (rank) {
+			const label = document.createElement("strong");
+			label.textContent = `내 순위  ${rank.toLocaleString("ko-KR")}위`;
+			const record = document.createElement("span");
+			record.textContent = board.format(player);
+			panel.append(label, record);
+		}
+		if (activeGameKey === board.game) renderActiveRanking();
+	}
+
+	async function refreshPersonalRank(board) {
+		const request = board.request = Symbol();
+		const player = myProfile;
+		const { field, time, records } = board;
+		const score = player?.[field];
+		if (!currentUser || !(score > 0) || !records) {
+			showPersonalRank(board);
+			return;
+		}
+		const earlier = other => other[field] === score && time(other) < time(player);
+		// The last score may be tied with players outside the live query.
+		if (records.length < rankingLimit || score > records.at(-1)[field]) {
+			const ahead = records.filter(other => other[field] > score || earlier(other));
+			showPersonalRank(board, ahead.length + 1, player);
+			return;
+		}
+		showPersonalRank(board);
+		try {
+			const players = collection(db, "players");
+			const [higher, tied] = await Promise.all([
+				getCountFromServer(query(players, where(field, ">", score))),
+				getDocs(query(players, where(field, "==", score))),
+			]);
+			if (board.request !== request) return;
+			const ahead = tied.docs.filter(entry => earlier(entry.data())).length;
+			showPersonalRank(board, higher.data().count + ahead + 1, player);
+		} catch (error) {
+			if (board.request !== request) return;
+			showPersonalRank(board);
+			console.error("Personal ranking read failed", error);
+		}
+	}
+
+	function watchPersonalRanks(user) {
+		stopProfileWatch?.();
+		myProfile = null;
+		personalBoards.forEach(refreshPersonalRank);
+		if (!user) return;
+		const update = profile => {
+			if (currentUser?.uid !== user.uid) return;
+			myProfile = profile;
+			personalBoards.forEach(refreshPersonalRank);
+		};
+		stopProfileWatch = onSnapshot(doc(db, "players", user.uid),
+			snapshot => update(snapshot.data()),
+			() => update(null));
 	}
 
 	onSnapshot(luckQuery,
 		(snapshot) => {
 			renderLuckLeaderboard(luckLeaderboard, snapshot);
-			if (activeGameKey === "luck") renderActiveRanking();
+			personalBoards[0].records = snapshot.docs.map(entry => entry.data());
+			refreshPersonalRank(personalBoards[0]);
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
 			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
-			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
+			personalBoards[0].records = null;
+			refreshPersonalRank(personalBoards[0]);
 		});
 	onSnapshot(watermelonQuery,
 		(snapshot) => {
 			renderWatermelonLeaderboard(watermelonLeaderboard, snapshot);
-			if (activeGameKey === "watermelon") renderActiveRanking();
+			personalBoards[1].records = snapshot.docs.map(entry => entry.data());
+			refreshPersonalRank(personalBoards[1]);
 		},
 		(error) => {
 			console.error("Watermelon leaderboard read failed", error);
 			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
-			if (activeGameKey === "watermelon") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
+			personalBoards[1].records = null;
+			refreshPersonalRank(personalBoards[1]);
 		});
 
 	signInButton.addEventListener("click", async () => {
@@ -487,6 +577,7 @@ if (!firebaseConfigured) {
 
 	onAuthStateChanged(auth, async (user) => {
 		currentUser = user;
+		watchPersonalRanks(user);
 		signInButton.hidden = Boolean(user);
 		signInButton.disabled = Boolean(user);
 		headerAccount.hidden = !user;
