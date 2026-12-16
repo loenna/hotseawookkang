@@ -5,7 +5,8 @@ const FIELD_RIGHT := 648.0
 const FIELD_TOP := 188.0
 const FIELD_BOTTOM := 886.0
 const DANGER_LINE := 196.0
-const FRUIT_RADII := [19.0, 25.0, 32.0, 40.0, 49.0, 59.0, 70.0, 82.0, 95.0, 110.0, 126.0]
+const FruitVisual := preload("res://scripts/fruit_visual.gd")
+const FRUIT_RADII := FruitVisual.RADII
 const COLLISION_RADIUS_SCALE := 0.92
 const FRUIT_NAMES := ["체리", "딸기", "포도", "한라봉", "감", "사과", "배", "복숭아", "파인애플", "멜론", "수박"]
 const FRUIT_COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "73b85a", "329d58"]
@@ -17,6 +18,7 @@ const STABLE_LINEAR_SPEED := 12.0
 const STABLE_ANGULAR_SPEED := 0.35
 
 var rng := RandomNumberGenerator.new()
+var fruit_material := PhysicsMaterial.new()
 var score := 0
 var best_score := 0
 var dropped_count := 0
@@ -43,12 +45,13 @@ var start_button: Button
 
 
 func _ready() -> void:
+	fruit_material.bounce = 0.15
 	rng.randomize()
 	_layout_world()
 	_build_field()
 	_build_ui()
 	preview_visual = Node2D.new()
-	preview_visual.set_script(load("res://scripts/fruit_visual.gd"))
+	preview_visual.set_script(FruitVisual)
 	preview_visual.set_meta("level", next_level)
 	preview_visual.position = Vector2(current_x, 148.0)
 	add_child(preview_visual)
@@ -156,15 +159,18 @@ func _build_field() -> void:
 	var wall_color := Color("8e775d")
 	_add_wall(Vector2(FIELD_LEFT, 540.0), Vector2(20.0, 760.0))
 	_add_wall(Vector2(FIELD_RIGHT, 540.0), Vector2(20.0, 760.0))
-	_add_wall(Vector2(360.0, FIELD_BOTTOM), Vector2(596.0, 24.0))
+	var floor_material := PhysicsMaterial.new()
+	floor_material.bounce = 0.10
+	_add_wall(Vector2(360.0, FIELD_BOTTOM), Vector2(596.0, 24.0), floor_material)
 	var walls := get_children()
 	for wall in walls:
 		if wall is StaticBody2D:
 			wall.modulate = wall_color
 
 
-func _add_wall(position_value: Vector2, size_value: Vector2) -> void:
+func _add_wall(position_value: Vector2, size_value: Vector2, wall_material: PhysicsMaterial = null) -> void:
 	var body := StaticBody2D.new()
+	body.physics_material_override = wall_material
 	body.position = position_value
 	var shape := RectangleShape2D.new()
 	shape.size = size_value
@@ -333,9 +339,10 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	var body := RigidBody2D.new()
 	body.position = at
 	body.mass = maxf(0.4, _radius(level) / 35.0)
-	body.gravity_scale = 1.0
+	body.physics_material_override = fruit_material
+	body.gravity_scale = 1.6
 	body.linear_damp = 0.15
-	body.angular_damp = 0.8
+	body.angular_damp = 1.2
 	body.continuous_cd = RigidBody2D.CCD_MODE_CAST_RAY
 	body.contact_monitor = true
 	body.max_contacts_reported = 8
@@ -354,8 +361,15 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 		circle.radius = _radius(level) * COLLISION_RADIUS_SCALE
 		collider.shape = circle
 	body.add_child(collider)
+	if level == 3:
+		var bump := CollisionShape2D.new()
+		var bump_shape := CircleShape2D.new()
+		bump_shape.radius = _radius(level) * FruitVisual.HALLABONG_BUMP_RADIUS
+		bump.position = FruitVisual.HALLABONG_BUMP_CENTER * _radius(level)
+		bump.shape = bump_shape
+		body.add_child(bump)
 	var visual := Node2D.new()
-	visual.set_script(load("res://scripts/fruit_visual.gd"))
+	visual.set_script(FruitVisual)
 	visual.set_meta("level", level)
 	body.add_child(visual)
 	body.body_entered.connect(_on_fruit_contact.bind(body))
@@ -420,6 +434,7 @@ func _update_hud() -> void:
 func _update_preview() -> void:
 	if not is_instance_valid(preview_visual):
 		return
+	current_x = clampf(current_x, FIELD_LEFT + _radius(next_level), FIELD_RIGHT - _radius(next_level))
 	preview_visual.position = Vector2(current_x, 148.0)
 	preview_visual.set_meta("level", next_level)
 	preview_visual.queue_redraw()

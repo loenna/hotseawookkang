@@ -1,8 +1,10 @@
 extends Node2D
 
-const RADII := [19.0, 25.0, 32.0, 40.0, 49.0, 59.0, 70.0, 82.0, 95.0, 110.0, 126.0]
+const RADII := [19.0, 28.125, 38.0, 50.0, 61.25, 73.75, 87.5, 102.5, 118.75, 137.5, 157.5]
 const COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "a8d856", "329d58"]
 const OUTLINE := Color("000000ff")
+const HALLABONG_BUMP_CENTER := Vector2(0, -0.75)
+const HALLABONG_BUMP_RADIUS := 0.28
 
 
 func _draw() -> void:
@@ -89,10 +91,14 @@ func _draw_grapes(r: float, color: Color) -> void:
 
 
 func _draw_citrus(r: float, color: Color) -> void:
-	var hallabong_outline := _ellipse_points(r * 0.90, r * 0.90)
-	hallabong_outline.append_array(_ellipse_points(r * 0.15, r * 0.15, Vector2(0, -r * 0.82), 20))
-	_draw_shape(Geometry2D.convex_hull(hallabong_outline), color)
-	_draw_leaf(Vector2(r * 0.18, -r * 0.82), r * 0.23, Color("75ad46"), 0.45)
+	var bump := HALLABONG_BUMP_CENTER * r
+	var radius := HALLABONG_BUMP_RADIUS * r
+	var outline_width := 2.65
+	draw_circle(bump, radius + outline_width * 0.5, OUTLINE, true, -1.0, true)
+	_draw_shape(_ellipse_points(r * 0.90, r * 0.90), color)
+	# Cover the body's outline where the two circles meet.
+	draw_circle(bump, radius - outline_width * 0.5, color, true, -1.0, true)
+	_draw_leaf(bump + Vector2(0.16, -HALLABONG_BUMP_RADIUS - 0.07) * r, r * 0.24, Color("75ad46"), -0.52)
 	draw_circle(Vector2(-r * 0.45, -r * 0.18), r * 0.13, Color(1, 0.9, 0.63, 0.35))
 
 
