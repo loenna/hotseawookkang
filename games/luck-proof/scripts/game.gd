@@ -1,10 +1,27 @@
 extends Node2D
 
 const DESIGN_SIZE := Vector2(960.0, 540.0)
-const TABLE_TOP_Y := 370.0
-const TRAY_Y := 351.0
-const CUP_Y := 296.0
-const CUP_SPACING := 146.0
+const ART_SCALE := 960.0 / 1672.0
+const TRAY_Y := 765.0 * ART_SCALE
+const CUP_Y := 684.0 * ART_SCALE
+const CUP_SPACING := 221.0 * ART_SCALE
+const ART := {
+	"dog_happy": preload("res://art/dog_happy.png"),
+	"dog_sad": preload("res://art/dog_sad.png"),
+	"background": preload("res://art/background.png"),
+	"table": preload("res://art/table.png"),
+	"chair": preload("res://art/chair.png"),
+	"dog": preload("res://art/dog.png"),
+	"sparkle_0": preload("res://art/sparkle_0.png"),
+	"sparkle_1": preload("res://art/sparkle_1.png"),
+	"clock_face": preload("res://art/clock_face.png"),
+	"clock_hour": preload("res://art/clock_hour.png"),
+	"clock_minute": preload("res://art/clock_minute.png"),
+	"tray": preload("res://art/tray.png"),
+	"cup_red": preload("res://art/cup_red.png"),
+	"cup_blue": preload("res://art/cup_blue.png"),
+	"chew": preload("res://art/chew.png"),
+}
 const UI_FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 
 var rng := RandomNumberGenerator.new()
@@ -25,6 +42,7 @@ var result_text_label: Label
 
 
 func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	rng.randomize()
 	_build_ui()
 	_update_hud()
@@ -99,7 +117,7 @@ func _cup_center(cup_index: int) -> Vector2:
 
 func _cup_hitbox(cup_index: int) -> Rect2:
 	var center := _cup_center(cup_index)
-	return Rect2(center.x - 63.0, center.y - 58.0, 126.0, 132.0)
+	return Rect2(center - Vector2(172, 131) * ART_SCALE, Vector2(362, 263) * ART_SCALE)
 
 
 func _choose_cup(cup_index: int) -> void:
@@ -211,9 +229,12 @@ func _build_ui() -> void:
 	message_label = _make_label("컵 하나에는 간식이 숨어 있어요.", 17, Color(0.27, 0.35, 0.30))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.anchor_left = 0.08
-	message_label.anchor_top = 0.85
+	message_label.anchor_top = 0.92
 	message_label.anchor_right = 0.92
-	message_label.anchor_bottom = 0.96
+	message_label.anchor_bottom = 0.995
+	message_label.add_theme_color_override("font_color", Color("fff5da"))
+	message_label.add_theme_color_override("font_outline_color", Color("552a18"))
+	message_label.add_theme_constant_override("outline_size", 5)
 	root.add_child(message_label)
 
 	start_panel = _make_panel(root, "StartPanel", Vector2(440.0, 245.0))
@@ -305,156 +326,104 @@ func _make_panel(parent: Control, node_name: String, panel_size: Vector2) -> Pan
 
 func _draw() -> void:
 	var layout := _layout_transform()
-	draw_set_transform(layout["offset"], 0.0, Vector2.ONE * layout["scale"])
-	_draw_room()
-	_draw_chair()
+	var origin: Vector2 = layout["offset"]
+	var zoom: float = layout["scale"] * ART_SCALE
+	draw_set_transform(origin, 0.0, Vector2.ONE * zoom)
+	draw_texture(ART["background"], Vector2.ZERO)
+	draw_texture(ART["clock_face"], Vector2(1406, 111))
+	var now := Time.get_time_dict_from_system()
+	var minutes := float(now.minute)
+	var hours := float(int(now.hour) % 12) + minutes / 60.0
+	var pivot := origin + Vector2(1502, 207) * zoom
+	draw_set_transform(pivot, TAU * hours / 12.0, Vector2.ONE * zoom)
+	draw_texture(ART["clock_hour"], Vector2(-13, -74))
+	draw_set_transform(pivot, TAU * minutes / 60.0, Vector2.ONE * zoom)
+	draw_texture(ART["clock_minute"], Vector2(-13, -74))
+	draw_set_transform(origin, 0.0, Vector2.ONE * zoom)
+	draw_texture_rect(ART["chair"], Rect2(468, 378, 720, 270), false)
 	_draw_dog()
-	_draw_table()
-	if phase in ["enter", "choose", "nibble", "exit", "sad_react", "game_over"]:
+	draw_texture(ART["table"], Vector2(0, 617))
+	if phase != "ready":
 		_draw_tray_and_cups()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _draw_room() -> void:
-	draw_rect(Rect2(0.0, 0.0, DESIGN_SIZE.x, DESIGN_SIZE.y), Color("dce8e3"))
-	draw_rect(Rect2(34.0, 82.0, 892.0, 236.0), Color("e8efea"))
-	draw_rect(Rect2(65.0, 105.0, 168.0, 135.0), Color("c4ded7"))
-	draw_rect(Rect2(145.0, 105.0, 7.0, 135.0), Color("f7f5e9"))
-	draw_rect(Rect2(65.0, 168.0, 168.0, 7.0), Color("f7f5e9"))
-	draw_circle(Vector2(775.0, 137.0), 35.0, Color("f2d98c"))
-	draw_circle(Vector2(775.0, 137.0), 25.0, Color("f8e8ad"))
-	draw_rect(Rect2(0.0, 318.0, DESIGN_SIZE.x, 222.0), Color("e4d5ba"))
-	draw_line(Vector2(0.0, 319.0), Vector2(DESIGN_SIZE.x, 319.0), Color("d5c5a7"), 3.0)
+# Separate poses share the same muzzle position as the snack arrives.
+const HEART := [
+	"01100110", "12211221", "12322221", "12222221",
+	"01222210", "00122100", "00011000"
+]
 
 
-func _draw_chair() -> void:
-	draw_rect(Rect2(398.0, 173.0, 164.0, 155.0), Color("9b6346"))
-	draw_rect(Rect2(410.0, 185.0, 140.0, 127.0), Color("bd8059"))
-	for x in [428.0, 470.0, 512.0]:
-		draw_rect(Rect2(x, 194.0, 9.0, 108.0), Color("d19a6e"))
-	draw_rect(Rect2(372.0, 315.0, 216.0, 20.0), Color("87583f"))
-	draw_rect(Rect2(389.0, 331.0, 15.0, 46.0), Color("87583f"))
-	draw_rect(Rect2(556.0, 331.0, 15.0, 46.0), Color("87583f"))
+func _happy_offset() -> Vector2:
+	var beat := floorf(phase_time * 16.0) / 16.0
+	return Vector2(636, 36 - 6 * roundf(4.0 * absf(sin(beat * 8.0))))
+
+
+func _draw_heart(start: Vector2, delay: float, drift: float) -> void:
+	var t := (phase_time - delay) / 0.60
+	if t < 0.0 or t >= 1.0:
+		return
+	var step := floorf(t * 10.0)
+	var px := 4 if step == 0 or step >= 8 else (12 if step == 1 else 9)
+	var corner := start + Vector2(drift * step, -12 * step) - Vector2(4, 3.5) * px
+	var palette := [Color.TRANSPARENT, Color("93243f"), Color("ff486b"), Color("fff1de")]
+	for row in range(HEART.size()):
+		for col in range(8):
+			var shade := int(HEART[row][col])
+			if shade > 0:
+				draw_rect(Rect2((corner + Vector2(col, row) * px).round(), Vector2.ONE * px), palette[shade])
 
 
 func _draw_dog() -> void:
-	var bob := 0.0
 	if dog_mood == "happy" and phase == "nibble":
-		bob = sin(phase_time * 18.0) * 4.0
-	var sad_shake := 0.0
-	var sad_lower := 0.0
-	if phase == "sad_react":
-		sad_lower = minf(15.0, phase_time * 10.0)
-		if phase_time > 0.7:
-			sad_shake = sin(phase_time * 19.0) * 2.2
-	var body_color := Color("fff8ed")
-	var shadow_color := Color("e6daca")
-	_draw_ellipse(Vector2(480.0, 319.0), 64.0, 70.0, body_color)
-	_draw_ellipse(Vector2(438.0, 341.0), 23.0, 18.0, body_color)
-	_draw_ellipse(Vector2(522.0, 341.0), 23.0, 18.0, body_color)
-	draw_circle(Vector2(438.0, 352.0), 3.0, shadow_color)
-	draw_circle(Vector2(522.0, 352.0), 3.0, shadow_color)
-	var ear_drop := 13.0 if dog_mood == "sad" else 0.0
-	ear_drop += sad_lower * 0.55
-	_draw_ellipse(Vector2(417.0, 235.0 + ear_drop), 26.0, 39.0, Color("f1e2d2"))
-	_draw_ellipse(Vector2(543.0, 235.0 + ear_drop), 26.0, 39.0, Color("f1e2d2"))
-	var head_center := Vector2(480.0 + sad_shake, 231.0 + bob + sad_lower)
-	_draw_ellipse(head_center, 68.0, 59.0, body_color)
-	for angle_deg in range(0, 360, 30):
-		var angle := deg_to_rad(float(angle_deg))
-		var offset := Vector2(cos(angle) * 55.0, sin(angle) * 47.0)
-		draw_circle(head_center + offset, 18.0, body_color)
-	var eye_y := head_center.y + 2.0
-	draw_circle(Vector2(456.0, eye_y), 5.2, Color("3c302c"))
-	draw_circle(Vector2(504.0, eye_y), 5.2, Color("3c302c"))
-	draw_circle(Vector2(457.5, eye_y - 1.8), 1.5, Color.WHITE)
-	draw_circle(Vector2(505.5, eye_y - 1.8), 1.5, Color.WHITE)
-	_draw_ellipse(Vector2(480.0, head_center.y + 20.0), 10.0, 7.0, Color("3b302c"))
-	if dog_mood == "sad":
-		draw_line(Vector2(445.0, eye_y - 12.0), Vector2(463.0, eye_y - 8.0), Color("70594c"), 3.0, true)
-		draw_line(Vector2(497.0, eye_y - 8.0), Vector2(515.0, eye_y - 12.0), Color("70594c"), 3.0, true)
-		draw_arc(Vector2(480.0, head_center.y + 32.0), 13.0, PI, TAU, 20, Color("7b5047"), 3.0, true)
-		draw_line(Vector2(522.0, head_center.y + 17.0), Vector2(534.0, head_center.y + 23.0), Color("8f6758"), 2.0, true)
+		if phase_time >= 0.10 and phase_time < 0.83:
+			draw_texture(ART["dog_happy"], _happy_offset())
+		else:
+			draw_texture(ART["dog"], Vector2(633, 59))
+		_draw_heart(Vector2(589, 314), 0.10, -6)
+		_draw_heart(Vector2(1124, 334), 0.22, 6)
+		_draw_heart(Vector2(681, 410), 0.34, -9)
+	elif dog_mood == "sad":
+		var t := 3.0 if phase == "game_over" else phase_time
+		var drop := 6.0 * roundf(10.0 * smoothstep(0.0, 1.1, t))
+		var shake := 0.0
+		if t > 1.1 and t < 2.9:
+			shake = 6.0 * roundf(sin(t * 17.0))
+		var pos := Vector2(600 + shake, 192 + drop)
+		draw_texture(ART["dog_sad"], pos)
+		for side in range(2):
+			var elapsed := t - 0.70 - side * 0.37
+			if elapsed < 0.0 or t >= 2.95:
+				continue
+			var fall := floorf(fmod(elapsed, 1.0) * 12.0)
+			if fall < 9.0:
+				var eye := Vector2(132, 180) if side == 0 else Vector2(306, 198)
+				var tear := pos + eye + Vector2(0, 12 * fall)
+				draw_rect(Rect2(tear, Vector2(12, 24)), Color("5fb2e4"))
+				draw_rect(Rect2(tear + Vector2(-6, 12), Vector2(24, 12)), Color("5fb2e4"))
+				draw_rect(Rect2(tear + Vector2(0, 6), Vector2(6, 12)), Color.WHITE)
 	else:
-		draw_arc(Vector2(480.0, head_center.y + 24.0), 14.0, 0.12, PI - 0.12, 20, Color("7b5047"), 3.0, true)
-		if dog_mood == "happy":
-			_draw_ellipse(Vector2(480.0, head_center.y + 35.0), 9.0, 7.0, Color("e68c91"))
-	if phase == "sad_react" and phase_time > 0.75:
-		var tear_y := eye_y + 12.0 + fmod((phase_time - 0.75) * 32.0, 23.0)
-		draw_circle(Vector2(448.0 + sad_shake, tear_y), 4.0, Color("83c9e8"))
-		draw_circle(Vector2(512.0 + sad_shake, tear_y + 5.0), 3.5, Color("83c9e8"))
-	_draw_ellipse(Vector2(440.0, head_center.y + 25.0), 12.0, 7.0, Color(1.0, 0.65, 0.61, 0.35))
-	_draw_ellipse(Vector2(520.0, head_center.y + 25.0), 12.0, 7.0, Color(1.0, 0.65, 0.61, 0.35))
-	if dog_mood == "happy":
-		draw_circle(Vector2(402.0, 209.0 + bob), 7.0, Color("f4c96b"))
-		draw_circle(Vector2(558.0, 202.0 + bob), 5.0, Color("f4c96b"))
-
-
-func _draw_table() -> void:
-	draw_rect(Rect2(155.0, TABLE_TOP_Y + 22.0, 36.0, 168.0), Color("9e7251"))
-	draw_rect(Rect2(769.0, TABLE_TOP_Y + 22.0, 36.0, 168.0), Color("9e7251"))
-	draw_rect(Rect2(178.0, TABLE_TOP_Y + 23.0, 604.0, 59.0), Color("bd8b62"))
-	var top := PackedVector2Array([
-		Vector2(94.0, TABLE_TOP_Y - 7.0), Vector2(866.0, TABLE_TOP_Y - 7.0),
-		Vector2(914.0, TABLE_TOP_Y + 17.0), Vector2(46.0, TABLE_TOP_Y + 17.0),
-	])
-	draw_colored_polygon(top, Color("d0a276"))
-	draw_line(Vector2(56.0, TABLE_TOP_Y + 12.0), Vector2(904.0, TABLE_TOP_Y + 12.0), Color("a87b58"), 4.0, true)
+		draw_texture(ART["sparkle_0"], Vector2(543, 150))
+		draw_texture(ART["sparkle_1"], Vector2(1092, 201))
+		draw_texture(ART["dog"], Vector2(633, 59))
 
 
 func _draw_tray_and_cups() -> void:
-	_draw_ellipse(tray_position + Vector2(0.0, 10.0), 247.0, 25.0, Color("b9c7c3"))
-	_draw_ellipse(tray_position, 239.0, 21.0, Color("f7f3e8"))
-	_draw_ellipse(tray_position, 215.0, 13.0, Color("e7e3d7"))
-	for cup_index in range(2):
-		var center := _cup_center(cup_index)
-		if cup_index == selected_cup and phase in ["nibble", "sad_react", "game_over"]:
-			if phase == "nibble" and cup_index == snack_cup and phase_time >= 0.82:
-				_draw_treat(center + Vector2(0.0, 30.0), 17.0)
+	var dx := (tray_position.x - DESIGN_SIZE.x / 2.0) / ART_SCALE
+	draw_texture_rect(ART["tray"], Rect2(286 + dx, 662, 1084, 206), false)
+	for index in range(2):
+		if index == selected_cup:
 			continue
-		var reveal_snack := phase in ["sad_react", "game_over"] and cup_index == snack_cup
-		if phase == "nibble" and cup_index == snack_cup:
-			reveal_snack = true
-		_draw_cup(center, cup_index, reveal_snack)
+		var key := "cup_red" if index == 0 else "cup_blue"
+		var center := _cup_center(index) / ART_SCALE
+		draw_texture(ART[key], center - Vector2(172, 131))
+	var snack := Vector2(_cup_center(snack_cup).x / ART_SCALE - 16, 770)
 	if phase == "nibble" and phase_time < 0.82:
-		var source := _cup_center(snack_cup) + Vector2(0.0, -38.0)
-		var target := Vector2(480.0, 253.0)
-		var t := clampf(phase_time / 0.78, 0.0, 1.0)
-		var crumb := source.lerp(target, t)
-		crumb.y -= sin(t * PI) * 66.0
-		_draw_treat(crumb, 13.0)
-
-
-func _draw_cup(center: Vector2, cup_index: int, show_treat: bool) -> void:
-	var cup := PackedVector2Array([
-		Vector2(center.x - 36.0, center.y - 47.0),
-		Vector2(center.x + 36.0, center.y - 47.0),
-		Vector2(center.x + 50.0, center.y + 38.0),
-		Vector2(center.x - 50.0, center.y + 38.0),
-	])
-	draw_colored_polygon(cup, Color("f7f1e5"))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(center.x - 36.0, center.y - 47.0), Vector2(center.x + 36.0, center.y - 47.0),
-		Vector2(center.x + 44.0, center.y + 6.0), Vector2(center.x - 44.0, center.y + 6.0),
-	]), Color("d97859"))
-	draw_line(Vector2(center.x - 37.0, center.y - 43.0), Vector2(center.x + 37.0, center.y - 43.0), Color("fffaf0"), 5.0, true)
-	_draw_ellipse(Vector2(center.x, center.y + 38.0), 50.0, 8.0, Color("d8cdbb"))
-	draw_arc(Vector2(center.x + 42.0, center.y + 2.0), 19.0, -1.1, 1.1, 16, Color("f5eddf"), 5.0, true)
-	if show_treat:
-		_draw_treat(Vector2(center.x, center.y + 30.0), 17.0)
-	else:
-		draw_string(UI_FONT, Vector2(center.x - 16.0, center.y + 31.0), str(cup_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 17, Color("785b4a"))
-
-
-func _draw_treat(center: Vector2, size: float) -> void:
-	_draw_ellipse(center, size * 1.15, size * 0.74, Color("e9a54d"))
-	draw_circle(center + Vector2(-size * 0.45, -size * 0.12), size * 0.3, Color("ffd783"))
-	draw_circle(center + Vector2(size * 0.38, size * 0.12), size * 0.24, Color("c87a36"))
-
-
-func _draw_ellipse(center: Vector2, radius_x: float, radius_y: float, color: Color) -> void:
-	var points := PackedVector2Array()
-	for i in range(40):
-		var angle := TAU * float(i) / 40.0
-		points.append(center + Vector2(cos(angle) * radius_x, sin(angle) * radius_y))
-	draw_colored_polygon(points, color)
+		var t := clampf((phase_time - 0.18) / 0.60, 0.0, 1.0)
+		snack = snack.lerp(_happy_offset() + Vector2(156, 444), t)
+		snack.y -= sin(t * PI) * 96.0
+		var size := Vector2(140, 73) * (1.0 - 0.55 * t)
+		draw_texture_rect(ART["chew"], Rect2(snack - size / 2.0, size), false)
+	elif phase in ["sad_react", "game_over"]:
+		draw_texture_rect(ART["chew"], Rect2(snack.x - 70, 677, 140, 73), false)
