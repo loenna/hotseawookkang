@@ -47,8 +47,6 @@ const watermelonLeaderboard = document.querySelector("#watermelonLeaderboardList
 const gameFrame = document.querySelector("#gameFrame");
 const activeRankTitle = document.querySelector("#activeRankTitle");
 const activeLeaderboard = document.querySelector("#activeLeaderboard");
-let luckRankingSnapshot = null;
-let watermelonRankingSnapshot = null;
 let activeGameKey = gameFrame.dataset.game || null;
 const INITIAL_LUCK_RECORD_AT_MS = Date.UTC(2026, 11, 11);
 
@@ -120,33 +118,20 @@ function formatProbability(savedProbability, streak) {
 }
 
 function renderActiveRanking() {
-	if (activeGameKey === "watermelon") {
-		activeRankTitle.textContent = "수박게임 랭킹";
-		if (!watermelonRankingSnapshot) {
-			showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
-			return;
-		}
-		renderWatermelonLeaderboard(activeLeaderboard, watermelonRankingSnapshot);
-		return;
-	}
-	if (activeGameKey !== "luck") {
+	if (!activeGameKey) {
 		activeRankTitle.textContent = "미니 게임 랭킹";
 		showEmptyRanking(activeLeaderboard, "플레이할 게임을 선택해 주세요.");
 		return;
 	}
-	activeRankTitle.textContent = "운빨 도전 랭킹";
-	if (!luckRankingSnapshot) {
-		showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
-		return;
-	}
-	renderLuckLeaderboard(activeLeaderboard, luckRankingSnapshot);
+	const isWatermelon = activeGameKey === "watermelon";
+	activeRankTitle.textContent = isWatermelon ? "수박게임 랭킹" : "운빨 도전 랭킹";
+	const source = isWatermelon ? watermelonLeaderboard : luckLeaderboard;
+	activeLeaderboard.replaceChildren(...Array.from(source.children, row => row.cloneNode(true)));
 }
 
 window.addEventListener("maesaekkang:game-selected", (event) => {
 	activeGameKey = ["luck", "watermelon"].includes(event.detail.game) ? event.detail.game : null;
-	activeRankTitle.textContent = activeGameKey === "watermelon" ? "수박게임 랭킹" : "운빨 도전 랭킹";
-	showEmptyRanking(activeLeaderboard, "랭킹을 불러오는 중입니다.");
-	if (activeGameKey) renderActiveRanking();
+	renderActiveRanking();
 });
 
 if (activeGameKey) renderActiveRanking();
@@ -407,26 +392,22 @@ if (!firebaseConfigured) {
 
 	onSnapshot(luckQuery,
 		(snapshot) => {
-			luckRankingSnapshot = snapshot;
 			renderLuckLeaderboard(luckLeaderboard, snapshot);
 			if (activeGameKey === "luck") renderActiveRanking();
 		},
 		(error) => {
 			console.error("Luck leaderboard read failed", error);
 			showEmptyRanking(luckLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
-			luckRankingSnapshot = null;
 			if (activeGameKey === "luck") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 	onSnapshot(watermelonQuery,
 		(snapshot) => {
-			watermelonRankingSnapshot = snapshot;
 			renderWatermelonLeaderboard(watermelonLeaderboard, snapshot);
 			if (activeGameKey === "watermelon") renderActiveRanking();
 		},
 		(error) => {
 			console.error("Watermelon leaderboard read failed", error);
 			showEmptyRanking(watermelonLeaderboard, "랭킹을 불러오지 못했습니다. 제작자에게 문의바랍니다.");
-			watermelonRankingSnapshot = null;
 			if (activeGameKey === "watermelon") showEmptyRanking(activeLeaderboard, "랭킹을 불러오지 못했습니다.");
 		});
 

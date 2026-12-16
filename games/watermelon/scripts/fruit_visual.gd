@@ -130,7 +130,7 @@ func _draw_pineapple(r: float, color: Color) -> void:
 		var leaf_angle := -PI * 0.5 + float(index - 2) * 0.38
 		var leaf_color := Color("57943d" if index % 2 == 0 else "77ad43")
 		_draw_leaf(Vector2(0, -r * 0.73), r * 0.36, leaf_color, leaf_angle)
-	var body := _ellipse_points(r * 0.82, r * 0.82, Vector2(0, r * 0.10))
+	var body := _ellipse_points(r * 0.82, r * 0.82 * 1.05, Vector2(0, r * 0.10))
 	_draw_shape(body, color)
 	for band in range(-1, 2):
 		var x := float(band) * r * 0.28
@@ -157,9 +157,14 @@ func _draw_watermelon(r: float, color: Color) -> void:
 	var body := _ellipse_points(r * 0.92, r * 0.92)
 	_draw_shape(body, color)
 	for band in range(-2, 3):
-		var x := float(band) * r * 0.29
+		var stripe := PackedVector2Array()
+		# Keep the full stroke inside the outline, including at the poles.
+		for index in range(33):
+			var angle := lerpf(-1.32, 1.32, float(index) / 32.0)
+			var x := (float(band) * 0.39 + 0.035 * sin(angle * 9.0)) * cos(angle)
+			stripe.append(Vector2(x, sin(angle)) * r * 0.84)
 		var band_color := Color("1d7544") if band % 2 == 0 else Color("57b94a")
-		draw_arc(Vector2(x, 0), r * 0.78, -PI * 0.39, PI * 0.39, 28, band_color, maxf(2.0, r * 0.07), true)
+		draw_polyline(stripe, band_color, maxf(2.0, r * 0.07), true)
 
 
 func _draw_face(r: float, level: int) -> void:
