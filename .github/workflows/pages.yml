@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Version site and game assets
+        run: python3 .github/prepare_pages.py
       - uses: actions/upload-pages-artifact@v4
         with:
           name: github-pages
