@@ -200,7 +200,7 @@ func _build_ui() -> void:
 	var score_box := VBoxContainer.new()
 	score_box.add_theme_constant_override("separation", 2)
 	top.add_child(score_box)
-	var score_caption := _label("SCORE", 13, Color("74816d"))
+	var score_caption := _label("SCORE", 16, Color("74816d"))
 	score_box.add_child(score_caption)
 	score_label = _label("0", 31, Color("283d30"))
 	score_box.add_child(score_label)
@@ -211,10 +211,10 @@ func _build_ui() -> void:
 	next_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	next_box.add_theme_constant_override("separation", 2)
 	top.add_child(next_box)
-	var next_caption := _label("NEXT", 13, Color("74816d"))
+	var next_caption := _label("NEXT", 16, Color("74816d"))
 	next_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	next_box.add_child(next_caption)
-	next_label = _label("", 17, Color("283d30"))
+	next_label = _label("", 23, Color("283d30"))
 	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	next_box.add_child(next_label)
 
@@ -420,7 +420,7 @@ func _update_hud() -> void:
 	if not is_instance_valid(score_label):
 		return
 	score_label.text = str(score)
-	next_label.text = "%s  ●" % FRUIT_NAMES[next_level]
+	next_label.text = FRUIT_NAMES[next_level]
 	_update_preview()
 	queue_redraw()
 
