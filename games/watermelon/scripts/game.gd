@@ -12,7 +12,7 @@ const FRUIT_NAMES := ["체리", "딸기", "포도", "한라봉", "감", "사과"
 const FRUIT_COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "73b85a", "329d58"]
 const MERGE_SCORES := [0, 1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
 const DROP_LIMIT := 5
-const UI_FONT_PATH := "res://fonts/NotoSansKR-VF.ttf"
+const UI_FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 const DROP_STABLE_TIME := 0.35
 const STABLE_LINEAR_SPEED := 12.0
 const STABLE_ANGULAR_SPEED := 0.35
@@ -186,12 +186,8 @@ func _build_ui() -> void:
 	var root := Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(root)
-	var base_font: Font = load(UI_FONT_PATH)
-	var font := FontVariation.new()
-	font.base_font = base_font
-	font.variation_opentype = {"wght": 700.0}
 	var theme := Theme.new()
-	theme.default_font = font
+	theme.default_font = UI_FONT
 	root.theme = theme
 
 	var top := HBoxContainer.new()

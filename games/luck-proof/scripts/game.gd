@@ -5,10 +5,9 @@ const TABLE_TOP_Y := 370.0
 const TRAY_Y := 351.0
 const CUP_Y := 296.0
 const CUP_SPACING := 146.0
-const UI_FONT_PATH := "res://fonts/NotoSansKR-VF.ttf"
+const UI_FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 
 var rng := RandomNumberGenerator.new()
-var ui_font: FontVariation
 var phase := "ready"
 var phase_time := 0.0
 var tray_position := Vector2(-320.0, TRAY_Y)
@@ -180,10 +179,6 @@ func _update_hud() -> void:
 
 
 func _build_ui() -> void:
-	var base_font: Font = load(UI_FONT_PATH)
-	ui_font = FontVariation.new()
-	ui_font.base_font = base_font
-	ui_font.variation_opentype = {"wght": 700.0}
 	var canvas := CanvasLayer.new()
 	canvas.name = "HUD"
 	add_child(canvas)
@@ -192,7 +187,7 @@ func _build_ui() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var theme := Theme.new()
-	theme.default_font = ui_font
+	theme.default_font = UI_FONT
 	root.theme = theme
 	canvas.add_child(root)
 
@@ -448,7 +443,7 @@ func _draw_cup(center: Vector2, cup_index: int, show_treat: bool) -> void:
 	if show_treat:
 		_draw_treat(Vector2(center.x, center.y + 30.0), 17.0)
 	else:
-		draw_string(ui_font, Vector2(center.x - 16.0, center.y + 31.0), str(cup_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 17, Color("785b4a"))
+		draw_string(UI_FONT, Vector2(center.x - 16.0, center.y + 31.0), str(cup_index + 1), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 17, Color("785b4a"))
 
 
 func _draw_treat(center: Vector2, size: float) -> void:
