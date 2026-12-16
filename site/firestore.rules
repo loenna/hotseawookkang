@@ -88,6 +88,51 @@ service cloud.firestore {
       }
     }
 
+    match /yardRooms/{code} {
+      function signedIn() {
+        return request.auth != null && code.matches('^[A-HJ-NP-Z2-9]{6}$');
+      }
+      function nickname() {
+        return get(/databases/$(database)/documents/players/$(request.auth.uid)).data.nickname;
+      }
+      function participant() {
+        return request.auth.uid in [resource.data.host, resource.data.guest];
+      }
+      function active() {
+        return request.time < resource.data.created + duration.value(2, 'h');
+      }
+      function join() {
+        let next = request.resource.data;
+        return resource.data.guest == '' && request.auth.uid != resource.data.host
+          && next.diff(resource.data).affectedKeys().hasOnly(['guest', 'guestName'])
+          && next.guest == request.auth.uid && next.guestName == nickname();
+      }
+      function play() {
+        let old = resource.data;
+        let n = old.moves.size();
+        let moves = request.resource.data.moves;
+        return old.guest != '' && n < 40
+          && request.auth.uid == (n % 2 == 0 ? old.host : old.guest)
+          && request.resource.data.diff(old).affectedKeys().hasOnly(['moves'])
+          && moves is list && moves.size() == n + 1
+          && moves[n] is int && moves[n] >= 20025 && moves[n] <= 70100
+          && moves[n] % 1000 >= 25 && moves[n] % 1000 <= 100
+          && moves == old.moves.concat([moves[n]]);
+      }
+      allow get: if signedIn() && (resource == null ||
+        (active() && (resource.data.guest == '' || participant())));
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['host','hostName','guest','guestName','created','seed','moves'])
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.hostName == nickname()
+        && request.resource.data.guest == '' && request.resource.data.guestName == ''
+        && request.resource.data.created == request.time
+        && request.resource.data.seed is int && request.resource.data.seed >= 0
+        && request.resource.data.seed <= 65535 && request.resource.data.moves == [];
+      allow update: if signedIn() && active() && (join() || play());
+      allow delete: if signedIn() && participant();
+    }
+
     match /guestbook/{entryId} {
       allow read: if true;
       allow create: if request.auth != null

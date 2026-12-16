@@ -1,0 +1,109 @@
+diff --git a/.github/prepare_pages.py b/.github/prepare_pages.py
+index fb59be4..80579ff 100644
+--- a/.github/prepare_pages.py
++++ b/.github/prepare_pages.py
+@@ -43,7 +43,7 @@ def prepare_game(folder):
+ 
+ 
+ home = site / "index.html"
+-for game in ("luck-proof", "watermelon"):
++for game in ("luck-proof", "watermelon", "yard-duel"):
+     directory = site / "games" / game
+     prepare_game(directory)
+     base = f"./games/{game}/"
+@@ -51,7 +51,7 @@ for game in ("luck-proof", "watermelon"):
+ 
+ replace(site / "firebase.js", '"./firebase-config.js"',
+         f'"./{url(site / "firebase-config.js")}"')
+-for script in ("firebase.js", "updates.js"):
++for script in ("firebase.js", "updates.js", "duel.js"):
+     replace(home, f'src="./{script}"', f'src="./{url(site / script)}"')
+ bag = site / "images" / "shrimp-bag.png"
+ replace(home, f'src="images/{bag.name}"', f'src="images/{url(bag)}"')
+diff --git a/site/firebase.js b/site/firebase.js
+index 621aa67..092cd22 100644
+--- a/site/firebase.js
++++ b/site/firebase.js
+@@ -155,6 +155,10 @@ if (!firebaseConfigured) {
+ 	googleProvider.setCustomParameters({ prompt: "select_account" });
+ 	let currentUser = null;
+ 	let hasProfile = false;
++	window.yardBackend = {
++		auth, db, doc, runTransaction, onSnapshot, serverTimestamp, deleteDoc,
++		profile: () => hasProfile && currentUser ? headerNickname.textContent : null,
++	};
+ 	let guestbookSnapshot = null;
+ 	let editingGuestbookId = null;
+ 
+diff --git a/site/index.html b/site/index.html
+index 888a5a3..3d10cdc 100644
+--- a/site/index.html
++++ b/site/index.html
+@@ -114,12 +114,27 @@
+           <div class="game-art watermelon-art" aria-hidden="true"><span class="game-art-code">MSK · PUZZLE 002</span><span class="game-art-sticker">🍉</span><span class="game-art-time">MERGE THE FRUITS</span></div>
+           <div class="game-info"><div class="game-tags"><span class="game-tag">2D PUZZLE</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">HIGH SCORE</span></div><h2>수박게임</h2><p>과일을 떨어뜨리고 같은 과일끼리 합쳐 더 큰 과일과 높은 점수를 만드세요.</p><button class="button button-dark" type="button" data-launch-game data-game="watermelon" data-src="./games/watermelon/" data-title="수박게임">게임 실행 <span aria-hidden="true">↗</span></button></div>
+         </article>
++        <article class="game-card">
++          <div class="game-art yard-art" aria-hidden="true"><span class="game-art-code">MSK · DUEL 003</span><b>🐱　🥎　🐶</b><span class="game-art-time">YARD DUEL</span></div>
++          <div class="game-info"><div class="game-tags"><span class="game-tag">1 VS 1</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">AI BOT</span></div>
++          <h2>담장 너머 멍냥전</h2><p>바람을 읽고 담장 너머로 공을 던져 보세요. 친구 또는 AI와 겨뤄 먼저 3번 맞히면 승리!</p>
++          <button class="button button-dark" type="button" data-launch-game data-game="yard" data-src="./games/yard-duel/" data-title="담장 너머 멍냥전">게임 실행 ↗</button></div>
++        </article>
+       </div>
+ 
+       <section class="game-player" id="gamePlayer" aria-label="미니게임 플레이 화면" hidden>
+         <div class="game-layout">
+           <div class="game-main">
+             <div class="player-toolbar"><h2 id="playerTitle">게임</h2><div class="player-actions"><button class="small-button" id="fullscreenButton" type="button">크게 보기</button><button class="small-button" id="closeGameButton" type="button">닫기</button></div></div>
++            <div id="yardLobby" hidden>
++              <div class="yard-options">
++                <button class="button button-dark" id="yardBot">AI 대전</button>
++                <button class="small-button" id="yardCreate">방 만들기</button>
++                <form id="yardJoin"><input id="yardCode" aria-label="방 코드" placeholder="방 코드 6자리" maxlength="6" required autocomplete="off"><button class="small-button">입장</button></form>
++              </div>
++              <div class="yard-options"><strong id="yardRoom"></strong><button class="small-button" id="yardExit" hidden>나가기</button></div>
++              <p id="yardStatus" role="status"></p>
++            </div>
+             <div class="frame-wrap"><iframe class="game-frame" id="gameFrame" title="미니게임 화면" allow="fullscreen; gamepad" loading="lazy"></iframe></div>
+             <p class="player-note">게임 안내에 따라 화면을 터치하거나 클릭해 플레이하세요.</p>
+           </div>
+@@ -168,11 +183,13 @@
+         document.querySelector("#activeRankTitle").textContent = "미니 게임 랭킹";
+         window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: button.dataset.game } }));
+         gameFrame.title = `${button.dataset.title} 게임 화면`;
+-        gameFrame.src = button.dataset.src;
++        gameFrame.dataset.url = button.dataset.src;
++        gameFrame.src = button.dataset.game === "yard" ? "about:blank" : button.dataset.src;
+         gamePlayer.scrollIntoView({ behavior: "smooth", block: "start" });
+       });
+     });
+     document.querySelector("#closeGameButton").addEventListener("click", () => {
++      window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: null } }));
+       gamePlayer.hidden = true;
+       gameFrame.src = "about:blank";
+     });
+@@ -194,6 +211,24 @@
+       <button type="button" class="button button-dark" id="updateNow">지금 업데이트</button>
+     </div>
+   </aside>
++  <style>
++    .yard-art{background:linear-gradient(#99d8ea 62%,#8ec683 62%);color:var(--deep)}
++    .yard-art b{font-size:clamp(26px,3vw,40px);z-index:1}
++    .yard-art span{color:var(--deep)}
++    #gamePlayer[data-game="yard"] .game-layout{display:block}
++    #gamePlayer[data-game="yard"] :is(.player-ranking,.player-note){display:none}
++    #gamePlayer[data-game="yard"] .frame-wrap{aspect-ratio:8/5;min-height:0;max-width:min(100%,145vh);margin:auto}
++    #gamePlayer[data-game="yard"] .game-frame{min-height:0}
++    #gamePlayer:fullscreen{overflow:auto;margin:0}
++    #yardLobby{padding:14px;border-radius:12px;background:#edf5ed;margin-bottom:10px}
++    .yard-options,#yardJoin{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
++    .yard-options[hidden],#yardExit[hidden]{display:none}
++    .yard-options .small-button{font-size:13px;min-height:43px}
++    #yardRoom{letter-spacing:2px}
++    #yardCode{width:135px;font-family:inherit;font-size:16px;padding:10px;border:1px solid var(--line);border-radius:8px;text-transform:uppercase}
++    #yardStatus{font-size:13px;line-height:1.6;margin:8px 0 0}
++  </style>
++  <script src="./duel.js"></script>
+   <script src="./updates.js"></script>
+   <script type="module" src="./firebase.js"></script>
+ </body>
