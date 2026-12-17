@@ -15,11 +15,12 @@ const LANE_START := 20.0
 const LANE_COLOR := Color("ff674f")
 # Each pair covers both axes. Zero means alternating directions.
 const LANE_MODES := [1, 0, -1, 1, 0, -1]
+const MUSIC_BUTTON := Rect2(574, 12, 132, 72)
+const MUSIC_DB := -8.0
 const SAVE := "user://dodge.cfg"
 
 var state := "ready"
 var player := FIELD.get_center()
-var target := player
 var finger := -1
 var elapsed := 0.0
 var end_delay := 0.0
@@ -37,15 +38,38 @@ var charges: Array[Dictionary] = []
 var rings: Array[Dictionary] = []
 var trail: Array[Vector2] = []
 var config := ConfigFile.new()
+var music := AudioStreamPlayer.new()
+var music_enabled := true
+var fade: Tween
 
 func _ready() -> void:
 	if config.load(SAVE) == OK:
 		best = config.get_value("scores", "best", 0)
 
+	music_enabled = config.get_value("audio", "enabled", true)
+	music.stream = preload("res://audio/aftergrid.ogg")
+	music.volume_db = MUSIC_DB
+	add_child(music)
+
+func _toggle_music() -> void:
+	music_enabled = not music_enabled
+	config.set_value("audio", "enabled", music_enabled)
+	config.save(SAVE)
+	if not music_enabled:
+		music.stop()
+	elif state == "playing":
+		music.volume_db = MUSIC_DB
+		music.play(fmod(elapsed, music.stream.get_length()))
+	queue_redraw()
+
 func _start() -> void:
+	if fade:
+		fade.kill()
+	if music_enabled:
+		music.volume_db = MUSIC_DB
+		music.play(0.0)
 	state = "playing"
 	player = FIELD.get_center()
-	target = player
 	finger = -1
 	elapsed = 0.0
 	shot_timer = 0.3
@@ -63,6 +87,12 @@ func _start() -> void:
 func _input(e: InputEvent) -> void:
 	if e.device == InputEvent.DEVICE_ID_EMULATION:
 		return
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M:
+		_toggle_music()
+		return
+	if (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed and MUSIC_BUTTON.has_point(e.position):
+		_toggle_music()
+		return
 	if state != "playing":
 		if end_delay > 0:
 			return
@@ -74,19 +104,23 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed and finger == -1:
 			finger = e.index
-			target = player
+			player = _clamp_pos(e.position)
 		elif not e.pressed and finger == e.index:
 			finger = -1
-			target = player
 	elif e is InputEventScreenDrag and e.index == finger:
-		target = _clamp_pos(target + e.relative * 1.2)
-	elif e is InputEventMouseMotion and finger == -1:
-		target = _clamp_pos(e.position)
+		player = _clamp_pos(e.position)
+	elif finger == -1 and (e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
+		if not MUSIC_BUTTON.has_point(e.position):
+			player = _clamp_pos(e.position)
 
 func _clamp_pos(p: Vector2) -> Vector2:
 	return p.clamp(FIELD.position + Vector2.ONE * 14, FIELD.end - Vector2.ONE * 14)
 
 func _finish() -> void:
+	if music.playing:
+		fade = create_tween()
+		fade.tween_property(music, "volume_db", -48.0, 0.45)
+		fade.tween_callback(music.stop)
 	state = "over"
 	end_delay = 0.5
 	finger = -1
@@ -171,12 +205,11 @@ func _physics_process(delta: float) -> void:
 		return
 	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	axis += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)), int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	if axis != Vector2.ZERO:
-		target = _clamp_pos(player + axis.normalized() * 345 * delta)
+	if axis != Vector2.ZERO and finger == -1:
+		player = _clamp_pos(player + axis.normalized() * 345 * delta)
 	trail.push_front(player)
 	if trail.size() > 10:
 		trail.pop_back()
-	player = player.move_toward(target, 510 * delta)
 	elapsed += delta
 	var difficulty := minf(elapsed / 80.0, 1.0)
 	_update_lanes(delta, difficulty)
@@ -233,7 +266,11 @@ func _draw() -> void:
 		draw_line(p,p+Vector2(0,d.y*32),AQUA,5)
 	_text(58,"NEON  DODGE",27,AQUA,16,210)
 	_text(66,"%d초" % floori(elapsed),46)
-	_text(58,"최고  %d초" % best,24,Color("bdccee"),490,215)
+	_text(57,"최고 %d초" % best,21,Color("bdccee"),410,162)
+	var accent := AQUA if music_enabled else Color("99a3be")
+	draw_rect(MUSIC_BUTTON.grow(-5), Color(accent, 0.09))
+	draw_rect(MUSIC_BUTTON.grow(-5), accent, false, 2)
+	_text(56, "BGM ON" if music_enabled else "BGM OFF", 20, accent, 574, 132)
 	_draw_lane_warning()
 	for c in charges:
 		var f: float = c.life / FUSE
