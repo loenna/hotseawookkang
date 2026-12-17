@@ -2,7 +2,9 @@ extends Node2D
 
 const FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 const FIELD := Rect2(18, 98, 684, 684)
-const START := Rect2(185, 492, 350, 84)
+const START := Rect2(185, 470, 350, 84)
+const ASSIST_BUTTON := Rect2(185, 572, 350, 78)
+const TOUCH_OFFSET := 104.0
 const AQUA := Color("55ffe1")
 const ROSE := Color("ff537f")
 const GOLD := Color("ffae46")
@@ -22,6 +24,7 @@ const SAVE := "user://dodge.cfg"
 var state := "ready"
 var player := FIELD.get_center()
 var finger := -1
+var touch_assist := true
 var elapsed := 0.0
 var end_delay := 0.0
 var best := 0
@@ -46,6 +49,7 @@ func _ready() -> void:
 	if config.load(SAVE) == OK:
 		best = config.get_value("scores", "best", 0)
 
+	touch_assist = config.get_value("controls", "touch_assist", true)
 	music_enabled = config.get_value("audio", "enabled", true)
 	music.stream = preload("res://audio/aftergrid.ogg")
 	music.volume_db = MUSIC_DB
@@ -84,13 +88,21 @@ func _start() -> void:
 	rings.clear()
 	trail.clear()
 
+func _touch_position(p: Vector2) -> Vector2:
+	if touch_assist:
+		# Ease out the offset near the bottom so the last row stays reachable.
+		var remaining := FIELD.end.y - p.y
+		p.y -= TOUCH_OFFSET * smoothstep(0.0, 260.0, remaining)
+	return _clamp_pos(p)
+
 func _input(e: InputEvent) -> void:
 	if e.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M:
 		_toggle_music()
 		return
-	if (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed and MUSIC_BUTTON.has_point(e.position):
+	var pressed_pointer: bool = (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed
+	if pressed_pointer and MUSIC_BUTTON.has_point(e.position):
 		_toggle_music()
 		return
 	if state != "playing":
@@ -98,17 +110,22 @@ func _input(e: InputEvent) -> void:
 			return
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_SPACE, KEY_ENTER]:
 			_start()
-		elif (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed and START.has_point(e.position):
+		elif pressed_pointer and ASSIST_BUTTON.has_point(e.position):
+			touch_assist = not touch_assist
+			config.set_value("controls", "touch_assist", touch_assist)
+			config.save(SAVE)
+			queue_redraw()
+		elif pressed_pointer and START.has_point(e.position):
 			_start()
 		return
 	if e is InputEventScreenTouch:
 		if e.pressed and finger == -1:
 			finger = e.index
-			player = _clamp_pos(e.position)
+			player = _touch_position(e.position)
 		elif not e.pressed and finger == e.index:
 			finger = -1
 	elif e is InputEventScreenDrag and e.index == finger:
-		player = _clamp_pos(e.position)
+		player = _touch_position(e.position)
 	elif finger == -1 and (e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
 		if not MUSIC_BUTTON.has_point(e.position):
 			player = _clamp_pos(e.position)
@@ -294,11 +311,17 @@ func _draw() -> void:
 	if ready_screen:
 		for i in 16:
 			var angle := TAU*i/16 + clock*0.15
-			_orb(Vector2(360,426)+Vector2(cos(angle)*290,sin(angle)*286),ROSE if i%2 else VIOLET)
+			_orb(Vector2(360,439)+Vector2(cos(angle)*306,sin(angle)*314),ROSE if i%2 else VIOLET)
 		_pilot(Vector2(360,231+sin(clock*3)*6))
 	_text(337,"네온 닷지" if ready_screen else "%d초 생존" % floori(elapsed),66)
 	_text(401,"빛나는 탄을 피해 오래 살아남으세요!" if ready_screen else "최고 생존 기록  %d초" % best,26,AQUA)
 	_text(446,"X와 +는 폭발, 화살표는 발사 방향이에요",23,Color("ced7fc"))
 	draw_rect(START,AQUA if end_delay <= 0 else Color("6a94a7"))
-	_text(546,"게임 시작" if ready_screen else "다시 도전",32,INK)
-	_text(638,"마우스 · 방향키 · WASD · 터치 드래그",21,Color("b9c6e7"))
+	_text(524,"게임 시작" if ready_screen else "다시 도전",32,INK)
+	var assist_color := AQUA if touch_assist else Color("b9c6e7")
+	draw_rect(ASSIST_BUTTON, INK)
+	draw_rect(ASSIST_BUTTON, assist_color, false, 2)
+	_text(620, "터치 보정 모드", 25, Color.WHITE, 195, 207)
+	draw_rect(Rect2(405,590,110,42), Color(assist_color, 0.18))
+	_text(619, "ON" if touch_assist else "OFF", 24, assist_color, 405, 110)
+	_text(684,"마우스 · 방향키 · WASD · 터치 드래그",21,Color("b9c6e7"))
