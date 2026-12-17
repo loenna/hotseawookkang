@@ -160,8 +160,24 @@
     const panels = [...document.querySelectorAll("[role='tabpanel']")];
     const validTabs = new Set(tabs.map((tab) => tab.dataset.tab));
 
+    const gamePlayer = document.querySelector("#gamePlayer");
+    const gameFrame = document.querySelector("#gameFrame");
+    const playerTitle = document.querySelector("#playerTitle");
+
+    function closeGame() {
+      if (gamePlayer.hidden) return;
+      gamePlayer.hidden = true;
+      gameFrame.removeAttribute("src");
+      delete gameFrame.dataset.game;
+      delete gamePlayer.dataset.game;
+      gameFrame.title = "미니게임 화면";
+      playerTitle.textContent = "게임";
+      window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: null } }));
+    }
+
     function activateTab(name, updateHistory = true) {
       const selected = validTabs.has(name) ? name : "home";
+      if (selected !== "games") closeGame();
       tabs.forEach((tab) => {
         const active = tab.dataset.tab === selected;
         tab.setAttribute("aria-selected", String(active));
@@ -176,9 +192,6 @@
     window.addEventListener("popstate", () => activateTab(location.hash.slice(1), false));
     activateTab(location.hash.slice(1) || "home", false);
 
-    const gamePlayer = document.querySelector("#gamePlayer");
-    const gameFrame = document.querySelector("#gameFrame");
-    const playerTitle = document.querySelector("#playerTitle");
     document.querySelectorAll("[data-launch-game]").forEach((button) => {
       button.addEventListener("click", () => {
         gamePlayer.hidden = false;
@@ -192,10 +205,7 @@
         gamePlayer.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
-    document.querySelector("#closeGameButton").addEventListener("click", () => {
-      gamePlayer.hidden = true;
-      gameFrame.src = "about:blank";
-    });
+    document.querySelector("#closeGameButton").addEventListener("click", closeGame);
     document.querySelector("#fullscreenButton").addEventListener("click", async () => {
       if (gamePlayer.requestFullscreen) await gamePlayer.requestFullscreen();
     });
