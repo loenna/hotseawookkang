@@ -1,0 +1,267 @@
+extends Node2D
+
+const FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
+const FIELD := Rect2(18, 98, 684, 684)
+const START := Rect2(185, 492, 350, 84)
+const AQUA := Color("55ffe1")
+const ROSE := Color("ff537f")
+const GOLD := Color("ffae46")
+const VIOLET := Color("b78aff")
+const INK := Color("090f24")
+const FUSE := 0.95
+const LANE_WARNING := 1.1
+const BURST_START := 10.0
+const LANE_START := 20.0
+const LANE_COLOR := Color("ff674f")
+# Each pair covers both axes. Zero means alternating directions.
+const LANE_MODES := [1, 0, -1, 1, 0, -1]
+const SAVE := "user://dodge.cfg"
+
+var state := "ready"
+var player := FIELD.get_center()
+var target := player
+var finger := -1
+var elapsed := 0.0
+var end_delay := 0.0
+var best := 0
+var clock := 0.0
+var shot_timer := 0.0
+var next_burst_at := BURST_START
+var wave := 0
+var next_lane_at := LANE_START
+var lane_fuse := 0.0
+var lane_wave := 0
+var lanes: Array[Dictionary] = []
+var bullets: Array[Dictionary] = []
+var charges: Array[Dictionary] = []
+var rings: Array[Dictionary] = []
+var trail: Array[Vector2] = []
+var config := ConfigFile.new()
+
+func _ready() -> void:
+	if config.load(SAVE) == OK:
+		best = config.get_value("scores", "best", 0)
+
+func _start() -> void:
+	state = "playing"
+	player = FIELD.get_center()
+	target = player
+	finger = -1
+	elapsed = 0.0
+	shot_timer = 0.3
+	next_burst_at = BURST_START
+	wave = 0
+	next_lane_at = LANE_START
+	lane_fuse = 0.0
+	lane_wave = 0
+	lanes.clear()
+	bullets.clear()
+	charges.clear()
+	rings.clear()
+	trail.clear()
+
+func _input(e: InputEvent) -> void:
+	if e.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if state != "playing":
+		if end_delay > 0:
+			return
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_SPACE, KEY_ENTER]:
+			_start()
+		elif (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed and START.has_point(e.position):
+			_start()
+		return
+	if e is InputEventScreenTouch:
+		if e.pressed and finger == -1:
+			finger = e.index
+			target = player
+		elif not e.pressed and finger == e.index:
+			finger = -1
+			target = player
+	elif e is InputEventScreenDrag and e.index == finger:
+		target = _clamp_pos(target + e.relative * 1.2)
+	elif e is InputEventMouseMotion and finger == -1:
+		target = _clamp_pos(e.position)
+
+func _clamp_pos(p: Vector2) -> Vector2:
+	return p.clamp(FIELD.position + Vector2.ONE * 14, FIELD.end - Vector2.ONE * 14)
+
+func _finish() -> void:
+	state = "over"
+	end_delay = 0.5
+	finger = -1
+	var seconds := floori(elapsed)
+	if seconds > best:
+		best = seconds
+		config.set_value("scores", "best", best)
+		config.save(SAVE)
+	if OS.has_feature("web"):
+		var result := JSON.stringify({"type":"dodge-result", "score":seconds})
+		JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin);" % result)
+
+func _shoot(p: Vector2, velocity: Vector2, color: Color) -> void:
+	bullets.append({"p":p, "v":velocity, "color":color})
+
+func _incoming(difficulty: float) -> void:
+	var side := Vector2.RIGHT.rotated(randi_range(0,3) * PI / 2)
+	var p := FIELD.get_center() + side * 350 + side.orthogonal() * randf_range(-315,315)
+	if p.distance_to(player) < 190:
+		p -= side * 700
+	var aim := player if randf() < 0.52 else FIELD.get_center() + Vector2(randf_range(-270,270),randf_range(-270,270))
+	_shoot(p, p.direction_to(aim) * randf_range(138,190) * (1.0 + difficulty * 0.64), GOLD)
+
+func _charge() -> void:
+	var p := player + Vector2.from_angle(randf() * TAU) * 210
+	p = p.clamp(Vector2(85,165),Vector2(635,715))
+	if p.distance_to(player) < 115:
+		p = FIELD.get_center().lerp(player, 0.25)
+	var diagonal := wave % 2 == 0
+	charges.append({"p":p, "angle":PI / 4 if diagonal else 0.0, "color":ROSE if diagonal else VIOLET, "life":FUSE})
+	wave += 1
+
+func _explode(charge: Dictionary, speed: float) -> void:
+	for i in 4:
+		var direction := Vector2.from_angle(charge.angle + i * PI / 2)
+		_shoot(charge.p, direction * speed, charge.color)
+	rings.append({"p":charge.p,"color":charge.color,"life":0.28})
+
+func _prepare_lanes() -> void:
+	var axis := Vector2.RIGHT if lane_wave % 2 == 0 else Vector2.DOWN
+	var across := Vector2.DOWN if lane_wave % 2 == 0 else Vector2.RIGHT
+	var mode: int = LANE_MODES[lane_wave % LANE_MODES.size()]
+	var count := mini(9 + floori(elapsed / 20.0), 13)
+	var spacing := FIELD.size.x / count
+	var offset := randf_range(-0.21, 0.21)
+	var first := 1 if randf() < 0.5 else -1
+	for i in count:
+		var sign_value := mode if mode != 0 else (first if i % 2 == 0 else -first)
+		var dir := axis * sign_value
+		var point := FIELD.get_center() + across * ((i + 0.5 + offset) * spacing - FIELD.size.x / 2)
+		lanes.append({"start":point - dir * FIELD.size.x / 2, "dir":dir, "speed_scale":1.0 if mode == 0 else 2.0})
+	lane_fuse = LANE_WARNING
+	lane_wave += 1
+
+func _update_lanes(delta: float, difficulty: float) -> void:
+	if lanes.is_empty():
+		if elapsed >= next_lane_at:
+			_prepare_lanes()
+			next_lane_at = elapsed + lerpf(5.4, 3.15, difficulty)
+		return
+	lane_fuse -= delta
+	if lane_fuse <= 0:
+		for lane in lanes:
+			_shoot(lane.start, lane.dir * lerpf(184.0, 294.0, difficulty) * lane.speed_scale, LANE_COLOR)
+		lanes.clear()
+
+func _draw_lane_warning() -> void:
+	var progress := 1.0 - lane_fuse / LANE_WARNING
+	for lane in lanes:
+		var start: Vector2 = lane.start
+		var dir: Vector2 = lane.dir
+		draw_line(start, start + dir * FIELD.size.x, Color(LANE_COLOR, 0.22 + 0.34 * progress), 3)
+		var tip := start + dir * (24.0 + fmod(progress * 36.0, 18.0))
+		for side in [-1.0, 1.0]:
+			draw_line(tip, tip - dir * 13.0 + dir.orthogonal() * side * 10.0, LANE_COLOR, 5)
+
+func _physics_process(delta: float) -> void:
+	clock += delta
+	queue_redraw()
+	if state != "playing":
+		end_delay = maxf(0, end_delay - delta)
+		return
+	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
+	axis += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)), int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
+	if axis != Vector2.ZERO:
+		target = _clamp_pos(player + axis.normalized() * 345 * delta)
+	trail.push_front(player)
+	if trail.size() > 10:
+		trail.pop_back()
+	player = player.move_toward(target, 510 * delta)
+	elapsed += delta
+	var difficulty := minf(elapsed / 80.0, 1.0)
+	_update_lanes(delta, difficulty)
+	shot_timer -= delta
+	if shot_timer <= 0:
+		_incoming(difficulty)
+		shot_timer = lerpf(0.50,0.11,difficulty)
+	if elapsed >= next_burst_at:
+		_charge()
+		next_burst_at = elapsed + lerpf(2.35,0.70,difficulty)
+	for c in charges:
+		c.life -= delta
+		if c.life <= 0:
+			_explode(c, 195 + 100 * difficulty)
+	charges = charges.filter(func(c): return c.life > 0)
+	for ring in rings:
+		ring.life -= delta
+	rings = rings.filter(func(r): return r.life > 0)
+	for i in range(bullets.size()-1,-1,-1):
+		var b := bullets[i]
+		b.p += b.v * delta
+		if not FIELD.grow(12).has_point(b.p):
+			bullets.remove_at(i)
+		elif player.distance_squared_to(b.p) <= 16 * 16:
+			_finish()
+			return
+
+func _text(y: float, value: String, size: int, color := Color.WHITE, x := 0.0, width := 720.0) -> void:
+	draw_string(FONT,Vector2(x,y),value,HORIZONTAL_ALIGNMENT_CENTER,width,size,color)
+
+func _orb(p: Vector2, color: Color) -> void:
+	draw_circle(p,19,Color(color,0.09))
+	draw_circle(p,12,Color(color,0.25))
+	draw_circle(p,8,color)
+	draw_circle(p,4,Color("fff4da"))
+
+func _pilot(p: Vector2) -> void:
+	draw_circle(p,22,Color(AQUA,0.13))
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-18),p+Vector2(15,12),p+Vector2(0,7),p+Vector2(-15,12)]),AQUA)
+	draw_circle(p,9,INK)
+	draw_circle(p,6,Color.WHITE)
+
+func _draw() -> void:
+	draw_rect(FIELD,Color("111b36"))
+	for i in range(1,19):
+		var a := FIELD.position + Vector2(i*36,0)
+		var b := FIELD.position + Vector2(0,i*36)
+		draw_line(a,a+Vector2(0,684),Color("1b2947"),1.5)
+		draw_line(b,b+Vector2(684,0),Color("1b2947"),1.5)
+	draw_rect(FIELD,Color("394775"),false,3)
+	for p in [FIELD.position,FIELD.end,Vector2(18,782),Vector2(702,98)]:
+		var d: Vector2 = (FIELD.get_center()-p).sign()
+		draw_line(p,p+Vector2(d.x*32,0),AQUA,5)
+		draw_line(p,p+Vector2(0,d.y*32),AQUA,5)
+	_text(58,"NEON  DODGE",27,AQUA,16,210)
+	_text(66,"%d초" % floori(elapsed),46)
+	_text(58,"최고  %d초" % best,24,Color("bdccee"),490,215)
+	_draw_lane_warning()
+	for c in charges:
+		var f: float = c.life / FUSE
+		for i in 4:
+			var dir := Vector2.from_angle(c.angle + i*PI/2)
+			draw_line(c.p+dir*7,c.p+dir*40,c.color,6)
+			draw_dashed_line(c.p+dir*44,c.p+dir*87,Color(c.color,0.52),3,7)
+		draw_arc(c.p,14+f*28,0,TAU,48,Color.WHITE,2)
+	for r in rings:
+		draw_arc(r.p,70-200*r.life,0,TAU,48,Color(r.color,r.life/0.28),4)
+	for i in trail.size():
+		draw_circle(trail[i],9-i*0.8,Color(AQUA,0.16))
+	for b in bullets:
+		draw_line(b.p,b.p-b.v*0.1,Color(b.color,0.28),6)
+		_orb(b.p,b.color)
+	_pilot(player)
+	if state == "playing":
+		return
+	var ready_screen := state == "ready"
+	draw_rect(FIELD,Color(INK,0.78))
+	if ready_screen:
+		for i in 16:
+			var angle := TAU*i/16 + clock*0.15
+			_orb(Vector2(360,426)+Vector2(cos(angle)*290,sin(angle)*286),ROSE if i%2 else VIOLET)
+		_pilot(Vector2(360,231+sin(clock*3)*6))
+	_text(337,"네온 닷지" if ready_screen else "%d초 생존" % floori(elapsed),66)
+	_text(401,"빛나는 탄을 피해 오래 살아남으세요!" if ready_screen else "최고 생존 기록  %d초" % best,26,AQUA)
+	_text(446,"X와 +는 폭발, 화살표는 발사 방향이에요",23,Color("ced7fc"))
+	draw_rect(START,AQUA if end_delay <= 0 else Color("6a94a7"))
+	_text(546,"게임 시작" if ready_screen else "다시 도전",32,INK)
+	_text(638,"마우스 · 방향키 · WASD · 터치 드래그",21,Color("b9c6e7"))

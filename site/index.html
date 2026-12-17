@@ -49,6 +49,13 @@
       aspect-ratio:auto;
     }
     .game-player[data-game="watermelon"]:fullscreen .game-frame{min-height:0}
+    .dodge-art{background:radial-gradient(circle,#22366e,#090f24)}
+    .dodge-art .game-art-sticker{background:#111b36;border-color:#55ffe1;color:#55ffe1;box-shadow:0 0 24px #55ffe14a;transform:none}
+    .game-player[data-game="dodge"] .frame-wrap{aspect-ratio:9/10;max-height:clamp(340px,calc(100svh - 116px),820px);min-height:0;background:#090f24}
+    .game-player[data-game="dodge"] .game-frame{min-height:0;touch-action:none}
+    .game-player[data-game="dodge"]:fullscreen .frame-wrap{width:100%;height:calc(100dvh - 88px);max-height:none;aspect-ratio:auto}
+    .game-player[data-game="dodge"]:fullscreen .game-layout{grid-template-columns:1fr}
+    .game-player[data-game="dodge"]:fullscreen .player-ranking,.game-player[data-game="dodge"]:fullscreen .player-note{display:none}
   </style>
 </head>
 <body>
@@ -101,6 +108,7 @@
           <div class="leaderboard-columns single-ranking">
             <section class="leaderboard-block" aria-labelledby="luckRankTitle"><h4 id="luckRankTitle">🐶 운빨을 증명하라</h4><ol class="leaderboard-list" id="luckLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol><div class="personal-rank" aria-live="polite" hidden></div></section>
             <section class="leaderboard-block" aria-labelledby="watermelonRankTitle"><h4 id="watermelonRankTitle">🍉 수박게임</h4><ol class="leaderboard-list" id="watermelonLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol><div class="personal-rank" aria-live="polite" hidden></div></section>
+            <section class="leaderboard-block" aria-labelledby="dodgeRankTitle"><h4 id="dodgeRankTitle">✦ 네온 닷지</h4><ol class="leaderboard-list" id="dodgeLeaderboardList"><li class="leaderboard-empty">랭킹을 불러오는 중입니다.</li></ol><div class="personal-rank" aria-live="polite" hidden></div></section>
           </div>
           <p id="rankFootMessage" class="rank-foot" aria-live="polite"></p>
         </article>
@@ -133,6 +141,10 @@
         <article class="game-card">
           <div class="game-art watermelon-art" aria-hidden="true"><span class="game-art-code">MSK · PUZZLE 002</span><span class="game-art-sticker">🍉</span><span class="game-art-time">MERGE THE FRUITS</span></div>
           <div class="game-info"><div class="game-tags"><span class="game-tag">2D PUZZLE</span><span class="game-tag">PC · MOBILE</span><span class="game-tag">HIGH SCORE</span></div><h2>수박게임</h2><p>과일을 떨어뜨리고 같은 과일끼리 합쳐 더 큰 과일과 높은 점수를 만드세요.</p><button class="button button-dark" type="button" data-launch-game data-game="watermelon" data-src="./games/watermelon/" data-title="수박게임">게임 실행 <span aria-hidden="true">↗</span></button></div>
+        </article>
+        <article class="game-card">
+          <div class="game-art dodge-art" aria-hidden="true"><span class="game-art-code">MSK · ARCADE 003</span><span class="game-art-sticker"><svg width="78" height="78" viewBox="0 0 78 78"><path stroke="#ff537f" stroke-width="6" stroke-linecap="round" d="M15 15l7 7m34 34 7 7M63 15l-7 7M22 56l-7 7"/><path fill="#55ffe1" d="M39 19L55 53 39 47 23 53Z"/><circle cx="39" cy="39" r="6" fill="white" stroke="#090f24" stroke-width="3"/></svg></span><span class="game-art-time">SURVIVAL</span></div>
+          <div class="game-info"><div class="game-tags"><span>ARCADE</span><span>PC · MOBILE</span><span>SURVIVAL</span></div><h2>네온 닷지</h2><p>사선과 십자로 터지는 탄막을 피하세요. 살아남은 시간이 곧 점수입니다.</p><button class="button button-dark" type="button" data-launch-game data-game="dodge" data-src="./games/dodge/" data-title="네온 닷지">게임 실행 <span aria-hidden="true">↗</span></button></div>
         </article>
       </div>
 

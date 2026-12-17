@@ -13,10 +13,18 @@ service cloud.firestore {
         && !('luckBestAt' in request.resource.data)
         && request.resource.data.get('watermelonBestScore', 0) == 0
         && !('watermelonBestAt' in request.resource.data)
+        && request.resource.data.get('dodgeBestSeconds', 0) == 0
+        && !('dodgeBestAt' in request.resource.data)
         && request.resource.data.createdAt == request.time;
       allow update: if request.auth != null
         && request.auth.uid == playerId
         && validProfile()
+        && (
+          (request.resource.data.get('dodgeBestSeconds', 0) > resource.data.get('dodgeBestSeconds', 0)
+            && request.resource.data.dodgeBestAt == request.time)
+          || (request.resource.data.get('dodgeBestSeconds', 0) == resource.data.get('dodgeBestSeconds', 0)
+            && request.resource.data.get('dodgeBestAt', null) == resource.data.get('dodgeBestAt', null))
+        )
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.bestScore >= resource.data.bestScore
         && request.resource.data.get('luckBestStreak', 0)
@@ -54,7 +62,7 @@ service cloud.firestore {
         return request.resource.data.keys().hasOnly([
             'nickname', 'bestScore', 'normalHits', 'bagsCompleted',
             'timeShrimpHits', 'luckBestStreak', 'luckBestProbability', 'luckBestAt',
-            'watermelonBestScore', 'watermelonBestAt',
+            'watermelonBestScore', 'watermelonBestAt', 'dodgeBestSeconds', 'dodgeBestAt',
             'createdAt', 'updatedAt'
           ])
           && request.resource.data.nickname is string
@@ -81,6 +89,9 @@ service cloud.firestore {
           && (!('watermelonBestScore' in request.resource.data)
             || (request.resource.data.watermelonBestScore is int
               && request.resource.data.watermelonBestScore >= 0))
+          && request.resource.data.get('dodgeBestSeconds', 0) is int
+          && request.resource.data.get('dodgeBestSeconds', 0) >= 0
+          && (!('dodgeBestAt' in request.resource.data) || request.resource.data.dodgeBestAt is timestamp)
           && (!('watermelonBestAt' in request.resource.data)
             || request.resource.data.watermelonBestAt is timestamp)
           && request.resource.data.createdAt is timestamp
