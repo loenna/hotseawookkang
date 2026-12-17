@@ -7,6 +7,10 @@ const CUP_Y := 684.0 * ART_SCALE
 const CUP_SPACING := 221.0 * ART_SCALE
 const SPARKLE_PERIOD := 1.6
 const OPEN_DURATION := 0.42
+const MUSIC_DB := -12.0
+const MUSIC_SETTINGS := "user://luck_music.cfg"
+const HAPPY_BARKS := preload("res://audio/happy_barks.wav")
+const SAD_WHIMPER := preload("res://audio/sad_whimper.wav")
 const ART := {
 	"dog_happy": preload("res://art/dog_happy.png"),
 	"dog_sad": preload("res://art/dog_sad.png"),
@@ -35,6 +39,13 @@ var snack_cup := 0
 var selected_cup := -1
 var successful_rounds := 0
 var dog_mood := "normal"
+var dog_voice := AudioStreamPlayer.new()
+var music := AudioStreamPlayer.new()
+var music_enabled := true
+var music_settings := ConfigFile.new()
+var music_button: Button
+var effects_enabled := true
+var effects_button: Button
 
 var streak_label: Label
 var chance_label: Label
@@ -46,13 +57,48 @@ var result_text_label: Label
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	dog_voice.name = "DogVoice"
+	add_child(dog_voice)
+	if music_settings.load(MUSIC_SETTINGS) == OK:
+		music_enabled = music_settings.get_value("audio", "music", true)
+		effects_enabled = music_settings.get_value("audio", "effects", true)
+	music.name = "MorningMusic"
+	music.stream = preload("res://audio/window-seat.ogg")
+	music.volume_db = -40.0
+	add_child(music)
 	rng.randomize()
 	_build_ui()
 	_update_hud()
 	queue_redraw()
 
 
+func _toggle_effects() -> void:
+	effects_enabled = not effects_enabled
+	if not effects_enabled:
+		dog_voice.stop()
+	effects_button.text = "Effect ON" if effects_enabled else "Effect OFF"
+	music_settings.set_value("audio", "effects", effects_enabled)
+	music_settings.save(MUSIC_SETTINGS)
+
+
+func _toggle_music() -> void:
+	music_enabled = not music_enabled
+	music_settings.set_value("audio", "music", music_enabled)
+	music_settings.save(MUSIC_SETTINGS)
+	music_button.text = "BGM ON" if music_enabled else "BGM OFF"
+	if not music_enabled:
+		music.stream_paused = true
+	elif music.stream_paused:
+		music.stream_paused = false
+	if music_enabled and not music.playing:
+		music.play()
+
+
 func _process(delta: float) -> void:
+	if music_enabled and music.playing:
+		var target_db := MUSIC_DB - 9.0 if dog_voice.playing else MUSIC_DB
+		var speed := 120.0 if dog_voice.playing else 18.0
+		music.volume_db = move_toward(music.volume_db, target_db, speed * delta)
 	sparkle_time = fmod(sparkle_time + delta, SPARKLE_PERIOD)
 	phase_time += delta
 	match phase:
@@ -69,11 +115,13 @@ func _process(delta: float) -> void:
 				_finish_opening()
 		"nibble":
 			if phase_time >= 0.95:
+				dog_voice.stop()
 				phase = "exit"
 				phase_time = 0.0
 				message_label.text = ""
 		"sad_react":
 			if phase_time >= 3.0:
+				dog_voice.stop()
 				phase = "game_over"
 				phase_time = 0.0
 				message_label.text = "도전이 끝났습니다."
@@ -138,7 +186,12 @@ func _choose_cup(cup_index: int) -> void:
 
 
 func _finish_opening() -> void:
-	if selected_cup == snack_cup:
+	var found := selected_cup == snack_cup
+	if effects_enabled:
+		dog_voice.stream = HAPPY_BARKS if found else SAD_WHIMPER
+		dog_voice.volume_db = -6.0 if found else -4.0
+		dog_voice.play()
+	if found:
 		successful_rounds += 1
 		dog_mood = "happy"
 		phase = "nibble"
@@ -165,6 +218,8 @@ func _begin_round() -> void:
 
 
 func _start_game() -> void:
+	if music_enabled and not music.playing:
+		music.play()
 	successful_rounds = 0
 	dog_mood = "normal"
 	selected_cup = -1
@@ -239,6 +294,16 @@ func _build_ui() -> void:
 	chance_label = _make_label("첫 선택 정답 확률  50.0000%", 16, Color(0.28, 0.38, 0.31))
 	chance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_bar.add_child(chance_label)
+	music_button = _make_button("BGM ON" if music_enabled else "BGM OFF", false)
+	music_button.custom_minimum_size = Vector2(118, 46)
+	music_button.focus_mode = Control.FOCUS_NONE
+	music_button.pressed.connect(_toggle_music)
+	top_bar.add_child(music_button)
+	effects_button = _make_button("Effect ON" if effects_enabled else "Effect OFF", false)
+	effects_button.custom_minimum_size = Vector2(130, 46)
+	effects_button.focus_mode = Control.FOCUS_NONE
+	effects_button.pressed.connect(_toggle_effects)
+	top_bar.add_child(effects_button)
 
 	message_label = _make_label("컵 하나에는 간식이 숨어 있어요.", 17, Color(0.27, 0.35, 0.30))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
