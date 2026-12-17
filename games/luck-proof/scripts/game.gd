@@ -218,6 +218,8 @@ func _begin_round() -> void:
 
 
 func _start_game() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'luck-proof-start'}, window.location.origin);")
 	if music_enabled and not music.playing:
 		music.play()
 	successful_rounds = 0

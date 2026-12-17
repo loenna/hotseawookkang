@@ -305,6 +305,8 @@ func _reset_round() -> void:
 
 
 func _start_game() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'watermelon-start'}, window.location.origin);")
 	_reset_round()
 	game_started = true
 	game_over = false

@@ -67,6 +67,8 @@ func _toggle_music() -> void:
 	queue_redraw()
 
 func _start() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'dodge-start'}, window.location.origin);")
 	if fade:
 		fade.kill()
 	if music_enabled:

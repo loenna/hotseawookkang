@@ -56,6 +56,16 @@
     .game-player[data-game="dodge"]:fullscreen .frame-wrap{width:100%;height:calc(100dvh - 88px);max-height:none;aspect-ratio:auto}
     .game-player[data-game="dodge"]:fullscreen .game-layout{grid-template-columns:1fr}
     .game-player[data-game="dodge"]:fullscreen .player-ranking,.game-player[data-game="dodge"]:fullscreen .player-note{display:none}
+    html.play-locked,html.play-locked body{overflow:hidden;overscroll-behavior:none;touch-action:none}
+    html.play-locked{scroll-behavior:auto}
+    .player-actions{flex-shrink:0}
+    .player-toolbar h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    #scrollButton{min-width:88px;font-size:11px}
+    #scrollButton[aria-pressed="true"]{background:var(--deep);border-color:var(--deep);color:white}
+    @media(max-height:520px){
+      .game-player[data-game] .frame-wrap{min-height:0;max-height:calc(100dvh - 88px)}
+      .game-player[data-game] .game-frame{min-height:0}
+    }
   </style>
 </head>
 <body>
@@ -151,7 +161,7 @@
       <section class="game-player" id="gamePlayer" aria-label="미니게임 플레이 화면" hidden>
         <div class="game-layout">
           <div class="game-main">
-            <div class="player-toolbar"><h2 id="playerTitle">게임</h2><div class="player-actions"><button class="small-button" id="fullscreenButton" type="button">크게 보기</button><button class="small-button" id="closeGameButton" type="button">닫기</button></div></div>
+            <div class="player-toolbar"><h2 id="playerTitle">게임</h2><div class="player-actions"><button class="small-button" id="scrollButton" type="button" aria-label="스크롤 잠금" aria-pressed="false" hidden>스크롤 잠금</button><button class="small-button" id="fullscreenButton" type="button">크게 보기</button><button class="small-button" id="closeGameButton" type="button">닫기</button></div></div>
             <div class="frame-wrap"><iframe class="game-frame" id="gameFrame" title="미니게임 화면" allow="fullscreen; gamepad" loading="lazy"></iframe></div>
             <p class="player-note">게임 안내에 따라 화면을 터치하거나 클릭해 플레이하세요.</p>
           </div>
@@ -176,7 +186,48 @@
     const gameFrame = document.querySelector("#gameFrame");
     const playerTitle = document.querySelector("#playerTitle");
 
+    const scrollButton = document.querySelector("#scrollButton");
+    const page = document.documentElement;
+
+    function alignPlayer() {
+      if (!page.classList.contains("play-locked") || document.fullscreenElement) return;
+      const top = scrollButton.getBoundingClientRect().top;
+      const bottom = gameFrame.getBoundingClientRect().bottom;
+      if (top < 0 || bottom > window.innerHeight) {
+        gamePlayer.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+    }
+
+    function setScrollLock(locked) {
+      page.classList.toggle("play-locked", locked);
+      scrollButton.setAttribute("aria-pressed", String(locked));
+      scrollButton.textContent = locked ? "잠금 해제" : "스크롤 잠금";
+      if (locked) alignPlayer();
+    }
+
+    function endPlay() {
+      setScrollLock(false);
+      scrollButton.hidden = true;
+    }
+
+    scrollButton.addEventListener("click", () => {
+      if (!scrollButton.hidden) setScrollLock(!page.classList.contains("play-locked"));
+    });
+    window.addEventListener("resize", alignPlayer);
+    document.addEventListener("fullscreenchange", alignPlayer);
+    window.addEventListener("message", (event) => {
+      if (gamePlayer.hidden || event.origin !== location.origin || event.source !== gameFrame.contentWindow) return;
+      const game = gameFrame.dataset.game === "luck" ? "luck-proof" : gameFrame.dataset.game;
+      if (event.data?.type === game + "-start" && scrollButton.hidden) {
+        scrollButton.hidden = false;
+        setScrollLock(true);
+      } else if (event.data?.type === game + "-result") {
+        endPlay();
+      }
+    });
+
     function closeGame() {
+      endPlay();
       if (gamePlayer.hidden) return;
       gamePlayer.hidden = true;
       gameFrame.removeAttribute("src");
@@ -206,6 +257,7 @@
 
     document.querySelectorAll("[data-launch-game]").forEach((button) => {
       button.addEventListener("click", () => {
+        endPlay();
         gamePlayer.hidden = false;
         playerTitle.textContent = button.dataset.title;
         gamePlayer.dataset.game = button.dataset.game;
