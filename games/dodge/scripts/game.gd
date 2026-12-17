@@ -90,9 +90,7 @@ func _start() -> void:
 
 func _touch_position(p: Vector2) -> Vector2:
 	if touch_assist:
-		# Ease out the offset near the bottom so the last row stays reachable.
-		var remaining := FIELD.end.y - p.y
-		p.y -= TOUCH_OFFSET * smoothstep(0.0, 260.0, remaining)
+		p.y -= TOUCH_OFFSET
 	return _clamp_pos(p)
 
 func _input(e: InputEvent) -> void:
@@ -117,7 +115,9 @@ func _input(e: InputEvent) -> void:
 			queue_redraw()
 		elif pressed_pointer and START.has_point(e.position):
 			_start()
-		return
+		# Keep the starting touch active for the first drag.
+		if state != "playing" or not (e is InputEventScreenTouch):
+			return
 	if e is InputEventScreenTouch:
 		if e.pressed and finger == -1:
 			finger = e.index
