@@ -1,6 +1,6 @@
 extends Node2D
 
-const RADII := [19.0, 28.125, 38.0, 50.0, 61.25, 73.75, 87.5, 102.5, 118.75, 137.5, 157.5]
+const RADII := [17.1, 24.046875, 34.2, 45.0, 55.125, 66.375, 78.75, 92.25, 106.875, 123.75, 141.75]
 const COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "a8d856", "329d58"]
 const OUTLINE := Color("000000ff")
 const HALLABONG_BUMP_CENTER := Vector2(0, -0.75)

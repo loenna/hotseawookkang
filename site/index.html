@@ -205,23 +205,6 @@
     #updateNotice strong{font-size:17px}
     #updateNotice p{margin:8px 0 16px;font-size:13px;line-height:1.6}
     #updateNotice div{display:flex;justify-content:flex-end;gap:10px}
-    .game-player[data-game="watermelon"] .frame-wrap{
-      width:100%;
-      aspect-ratio:3/4;
-      max-height:clamp(420px,calc(100vh - 118px),900px);
-      max-height:clamp(420px,calc(100svh - 118px),900px);
-    }
-    .game-player[data-game="watermelon"]:fullscreen .game-layout{grid-template-columns:1fr}
-    .game-player[data-game="watermelon"]:fullscreen .player-ranking,
-    .game-player[data-game="watermelon"]:fullscreen .player-note{display:none}
-    .game-player[data-game="watermelon"]:fullscreen .frame-wrap{
-      height:calc(100vh - 88px);
-      height:calc(100dvh - 88px);
-      min-height:0;
-      max-height:none;
-      aspect-ratio:auto;
-    }
-    .game-player[data-game="watermelon"]:fullscreen .game-frame{min-height:0}
   </style>
   <aside id="updateNotice" hidden aria-labelledby="updateTitle">
     <strong id="updateTitle" role="status">새 버전이 나왔어요!</strong>
