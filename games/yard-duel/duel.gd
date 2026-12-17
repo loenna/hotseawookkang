@@ -29,7 +29,14 @@ var banner := ""
 var wind := 0
 var room := ""
 
+var menu := preload("res://pause_menu.gd").new()
+
 func _ready() -> void:
+	add_child(menu)
+	menu.setup(FONT, 1.0, Vector2(-150, 106))
+	menu.abandoned.connect(_abandon)
+	menu.trigger.show()
+	menu.suspended.connect(func(): drag = -1)
 	if OS.has_feature("web"):
 		online = bool(JavaScriptBridge.eval("location.search.includes('mode=room')"))
 	if online:
@@ -42,6 +49,7 @@ func new_turn() -> void:
 	clock = 0
 	drag = -1
 	if hits.max() >= TARGET or turn >= MAX_TURNS:
+		menu.trigger.hide()
 		phase = "end"
 		return
 	wind = ((seed_value + turn * 13 + turn * turn * 7) % 11) - 5
@@ -138,6 +146,8 @@ func can_play() -> bool:
 	return phase == "aim" and turn % 2 == seat and not sending and moves.size() <= turn
 
 func _input(event: InputEvent) -> void:
+	if menu.covers(event):
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var p: Vector2 = event.position
 		if not event.pressed:
@@ -300,3 +310,7 @@ func _draw() -> void:
 		label("%d  :  %d" % hits,480,288,32)
 		box(Rect2(355,315,250,72),GOLD)
 		label("대전방 나가기" if online else "다시 대결",480,362,28)
+
+func _abandon() -> void:
+	if online:
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'yard-exit'}, window.location.origin);")

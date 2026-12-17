@@ -44,7 +44,13 @@ var overlay_text: Label
 var start_button: Button
 
 
+var menu := preload("res://pause_menu.gd").new()
+
 func _ready() -> void:
+	add_child(menu)
+	menu.setup(UI_FONT, 0.5, Vector2(-63, 16))
+	menu.abandoned.connect(_abandon)
+	menu.suspended.connect(_cancel_aim)
 	fruit_material.bounce = 0.15
 	rng.randomize()
 	_layout_world()
@@ -80,6 +86,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if menu.covers(event):
+		return
 	if not game_started or game_over:
 		return
 	if event is InputEventMouseMotion:
@@ -305,6 +313,7 @@ func _reset_round() -> void:
 
 
 func _start_game() -> void:
+	menu.trigger.show()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.parent.postMessage({type: 'watermelon-start'}, window.location.origin);")
 	_reset_round()
@@ -437,6 +446,7 @@ func _update_preview() -> void:
 
 
 func _end_game() -> void:
+	menu.trigger.hide()
 	if game_over:
 		return
 	game_over = true
@@ -479,3 +489,11 @@ func _draw() -> void:
 	draw_line(Vector2(FIELD_LEFT, DANGER_LINE), Vector2(FIELD_RIGHT, DANGER_LINE), Color(0.90, 0.35, 0.31, 0.7), 2.0, true)
 	if game_started and not game_over and not is_instance_valid(active_drop):
 		draw_line(Vector2(current_x, 125), Vector2(current_x, 174), Color("87957c"), 2.0, true)
+
+func _abandon() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'watermelon-abandon'}, window.location.origin);")
+
+func _cancel_aim() -> void:
+	touch_aiming = false
+	touch_index = -1

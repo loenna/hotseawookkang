@@ -42,7 +42,13 @@ var start_panel: PanelContainer
 var result_panel: PanelContainer
 var result_text_label: Label
 
+var menu := preload("res://pause_menu.gd").new()
+
 func _ready() -> void:
+	add_child(menu)
+	menu.setup(preload("res://fonts/NotoSansKR-VF.ttf"), 0.5, Vector2(-63, 12))
+	menu.abandoned.connect(_abandon)
+	menu.suspended.connect(func(): dragging = false)
 	_build_world()
 	_build_hud()
 	_update_hud()
@@ -328,6 +334,7 @@ func _make_label(text_value: String, font_size: int) -> Label:
 	return label
 
 func _start_round() -> void:
+	menu.trigger.show()
 	remaining_time = ROUND_SECONDS
 	round_running = true
 	accepting_shots = true
@@ -519,6 +526,7 @@ func _update_hud() -> void:
 	timer_label.text = "TIME  %02d" % ceili(remaining_time)
 
 func _show_results() -> void:
+	menu.trigger.hide()
 	accepting_shots = false
 	aim_marker.visible = false
 	result_panel.visible = true
@@ -538,6 +546,7 @@ func _send_result_to_site() -> void:
 	JavaScriptBridge.eval("window.parent.postMessage(%s, window.location.origin);" % JSON.stringify(result))
 
 func _restart_round() -> void:
+	menu.trigger.show()
 	for shot in active_shots:
 		var shrimp: Node3D = shot["node"]
 		if is_instance_valid(shrimp):
@@ -565,3 +574,7 @@ func _restart_round() -> void:
 	message_label.text = "드래그해 조준하고 손을 놓아 발사하세요."
 	_update_hud()
 	_update_aim_marker(Vector2.ZERO)
+
+func _abandon() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'shrimp-shot-abandon'}, window.location.origin);")

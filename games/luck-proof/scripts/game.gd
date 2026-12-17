@@ -55,7 +55,12 @@ var result_panel: PanelContainer
 var result_text_label: Label
 
 
+var menu := preload("res://pause_menu.gd").new()
+
 func _ready() -> void:
+	add_child(menu)
+	menu.setup(UI_FONT, 0.5, Vector2(-63, 10))
+	menu.abandoned.connect(_abandon)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	dog_voice.name = "DogVoice"
 	add_child(dog_voice)
@@ -86,11 +91,12 @@ func _toggle_music() -> void:
 	music_settings.set_value("audio", "music", music_enabled)
 	music_settings.save(MUSIC_SETTINGS)
 	music_button.text = "BGM ON" if music_enabled else "BGM OFF"
+
+
+func _sync_music() -> void:
 	if not music_enabled:
-		music.stream_paused = true
-	elif music.stream_paused:
-		music.stream_paused = false
-	if music_enabled and not music.playing:
+		music.stop()
+	elif not music.playing:
 		music.play()
 
 
@@ -134,6 +140,8 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if menu.covers(event):
+		return
 	if phase != "choose":
 		return
 	var design_position := Vector2.ZERO
@@ -218,6 +226,7 @@ func _begin_round() -> void:
 
 
 func _start_game() -> void:
+	menu.trigger.show()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.parent.postMessage({type: 'luck-proof-start'}, window.location.origin);")
 	if music_enabled and not music.playing:
@@ -232,6 +241,7 @@ func _start_game() -> void:
 
 
 func _show_results() -> void:
+	menu.trigger.hide()
 	result_panel.visible = true
 	if successful_rounds == 0:
 		result_text_label.text = "연속 성공 0회\n랭킹에 기록되지 않습니다."
@@ -296,16 +306,9 @@ func _build_ui() -> void:
 	chance_label = _make_label("첫 선택 정답 확률  50.0000%", 16, Color(0.28, 0.38, 0.31))
 	chance_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	top_bar.add_child(chance_label)
-	music_button = _make_button("BGM ON" if music_enabled else "BGM OFF", false)
-	music_button.custom_minimum_size = Vector2(118, 46)
-	music_button.focus_mode = Control.FOCUS_NONE
-	music_button.pressed.connect(_toggle_music)
-	top_bar.add_child(music_button)
-	effects_button = _make_button("Effect ON" if effects_enabled else "Effect OFF", false)
-	effects_button.custom_minimum_size = Vector2(130, 46)
-	effects_button.focus_mode = Control.FOCUS_NONE
-	effects_button.pressed.connect(_toggle_effects)
-	top_bar.add_child(effects_button)
+	music_button = menu.add_sound("BGM ON" if music_enabled else "BGM OFF", _toggle_music)
+	effects_button = menu.add_sound("Effect ON" if effects_enabled else "Effect OFF", _toggle_effects)
+	menu.continued.connect(_sync_music)
 
 	message_label = _make_label("컵 하나에는 간식이 숨어 있어요.", 17, Color(0.27, 0.35, 0.30))
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -528,3 +531,7 @@ func _draw_tray_and_cups(origin: Vector2, zoom: float) -> void:
 		snack.y -= sin(t * PI) * 96.0
 		var size := Vector2(140, 73) * (1.0 - 0.55 * t)
 		draw_texture_rect(ART["chew"], Rect2(snack - size / 2.0, size), false)
+
+func _abandon() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'luck-proof-abandon'}, window.location.origin);")

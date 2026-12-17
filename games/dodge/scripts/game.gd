@@ -17,7 +17,7 @@ const LANE_START := 20.0
 const LANE_COLOR := Color("ff674f")
 # Each pair covers both axes. Zero means alternating directions.
 const LANE_MODES := [1, 0, -1, 1, 0, -1]
-const MUSIC_BUTTON := Rect2(574, 12, 132, 72)
+var music_button: Button
 const MUSIC_DB := -8.0
 const SAVE := "user://dodge.cfg"
 
@@ -45,7 +45,12 @@ var music := AudioStreamPlayer.new()
 var music_enabled := true
 var fade: Tween
 
+var menu := preload("res://pause_menu.gd").new()
+
 func _ready() -> void:
+	add_child(menu)
+	menu.setup(FONT, 1.0, Vector2(-144, 18), true)
+	menu.abandoned.connect(_abandon)
 	if config.load(SAVE) == OK:
 		best = config.get_value("scores", "best", 0)
 
@@ -54,19 +59,27 @@ func _ready() -> void:
 	music.stream = preload("res://audio/aftergrid.ogg")
 	music.volume_db = MUSIC_DB
 	add_child(music)
+	music_button = menu.add_sound("BGM ON" if music_enabled else "BGM OFF", _toggle_music)
+	menu.suspended.connect(func(): finger = -1)
+	menu.continued.connect(_sync_music)
 
 func _toggle_music() -> void:
 	music_enabled = not music_enabled
 	config.set_value("audio", "enabled", music_enabled)
 	config.save(SAVE)
+	music_button.text = "BGM ON" if music_enabled else "BGM OFF"
+	if not get_tree().paused:
+		_sync_music()
+
+func _sync_music() -> void:
 	if not music_enabled:
 		music.stop()
-	elif state == "playing":
+	elif state == "playing" and not music.playing:
 		music.volume_db = MUSIC_DB
 		music.play(fmod(elapsed, music.stream.get_length()))
-	queue_redraw()
 
 func _start() -> void:
+	menu.trigger.show()
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.parent.postMessage({type: 'dodge-start'}, window.location.origin);")
 	if fade:
@@ -96,15 +109,14 @@ func _touch_position(p: Vector2) -> Vector2:
 	return _clamp_pos(p)
 
 func _input(e: InputEvent) -> void:
+	if menu.covers(e):
+		return
 	if e.device == InputEvent.DEVICE_ID_EMULATION:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_M:
 		_toggle_music()
 		return
 	var pressed_pointer: bool = (e is InputEventScreenTouch or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)) and e.pressed
-	if pressed_pointer and MUSIC_BUTTON.has_point(e.position):
-		_toggle_music()
-		return
 	if state != "playing":
 		if end_delay > 0:
 			return
@@ -129,13 +141,13 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventScreenDrag and e.index == finger:
 		player = _touch_position(e.position)
 	elif finger == -1 and (e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
-		if not MUSIC_BUTTON.has_point(e.position):
-			player = _clamp_pos(e.position)
+		player = _clamp_pos(e.position)
 
 func _clamp_pos(p: Vector2) -> Vector2:
 	return p.clamp(FIELD.position + Vector2.ONE * 14, FIELD.end - Vector2.ONE * 14)
 
 func _finish() -> void:
+	menu.trigger.hide()
 	if music.playing:
 		fade = create_tween()
 		fade.tween_property(music, "volume_db", -48.0, 0.45)
@@ -286,10 +298,6 @@ func _draw() -> void:
 	_text(58,"NEON  DODGE",27,AQUA,16,210)
 	_text(66,"%d초" % floori(elapsed),46)
 	_text(57,"최고 %d초" % best,21,Color("bdccee"),410,162)
-	var accent := AQUA if music_enabled else Color("99a3be")
-	draw_rect(MUSIC_BUTTON.grow(-5), Color(accent, 0.09))
-	draw_rect(MUSIC_BUTTON.grow(-5), accent, false, 2)
-	_text(56, "BGM ON" if music_enabled else "BGM OFF", 20, accent, 574, 132)
 	_draw_lane_warning()
 	for c in charges:
 		var f: float = c.life / FUSE
@@ -327,3 +335,7 @@ func _draw() -> void:
 	draw_rect(Rect2(405,590,110,42), Color(assist_color, 0.18))
 	_text(619, "ON" if touch_assist else "OFF", 24, assist_color, 405, 110)
 	_text(684,"마우스 · 방향키 · WASD · 터치 드래그",21,Color("b9c6e7"))
+
+func _abandon() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type: 'dodge-abandon'}, window.location.origin);")

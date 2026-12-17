@@ -221,7 +221,7 @@
       if (event.data?.type === game + "-start" && scrollButton.hidden) {
         scrollButton.hidden = false;
         setScrollLock(true);
-      } else if (event.data?.type === game + "-result") {
+      } else if (event.data?.type === game + "-result" || event.data?.type === game + "-abandon") {
         endPlay();
       }
     });
