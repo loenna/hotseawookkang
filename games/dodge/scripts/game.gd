@@ -14,9 +14,14 @@ const FUSE := 0.95
 const LANE_WARNING := 1.1
 const BURST_START := 10.0
 const LANE_START := 20.0
+const STAR_START := 35.0
+const STAR_COLOR := Color("ffec65")
 const LANE_COLOR := Color("ff674f")
-# Each pair covers both axes. Zero means alternating directions.
-const LANE_MODES := [1, 0, -1, 1, 0, -1]
+# Each pattern gives the directions for successive lanes.
+const LANE_PATTERNS := [
+	[Vector2.RIGHT], [Vector2.LEFT], [Vector2.DOWN], [Vector2.UP],
+	[Vector2.RIGHT, Vector2.LEFT], [Vector2.DOWN, Vector2.UP],
+]
 var music_button: Button
 const MUSIC_DB := -8.0
 const SAVE := "user://dodge.cfg"
@@ -32,9 +37,11 @@ var clock := 0.0
 var shot_timer := 0.0
 var next_burst_at := BURST_START
 var wave := 0
+var star_introduced := false
 var next_lane_at := LANE_START
 var lane_fuse := 0.0
-var lane_wave := 0
+var lane_pool: Array[int] = []
+var last_lane := -1
 var lanes: Array[Dictionary] = []
 var bullets: Array[Dictionary] = []
 var charges: Array[Dictionary] = []
@@ -95,9 +102,11 @@ func _start() -> void:
 	shot_timer = 0.3
 	next_burst_at = BURST_START
 	wave = 0
+	star_introduced = false
 	next_lane_at = LANE_START
 	lane_fuse = 0.0
-	lane_wave = 0
+	lane_pool.clear()
+	last_lane = -1
 	lanes.clear()
 	bullets.clear()
 	charges.clear()
@@ -181,31 +190,43 @@ func _charge() -> void:
 	p = p.clamp(Vector2(85,165),Vector2(635,715))
 	if p.distance_to(player) < 115:
 		p = FIELD.get_center().lerp(player, 0.25)
-	var diagonal := wave % 2 == 0
-	charges.append({"p":p, "angle":PI / 4 if diagonal else 0.0, "color":ROSE if diagonal else VIOLET, "life":FUSE})
+	var star := elapsed >= STAR_START and (not star_introduced or randf() < 1.0 / 3.0)
+	if star:
+		star_introduced = true
+	var diagonal := not star and (wave % 2 == 0 if elapsed < LANE_START else randf() < 0.5)
+	var color := STAR_COLOR if star else (ROSE if diagonal else VIOLET)
+	var count := 8 if star else 4
+	var directions := PackedVector2Array()
+	for i in count:
+		directions.append(Vector2.from_angle((PI / 4 if diagonal else 0.0) + TAU * i / count))
+	charges.append({"p":p, "directions":directions, "color":color, "life":FUSE})
 	wave += 1
 
 func _explode(charge: Dictionary, speed: float) -> void:
-	for i in 4:
-		var direction := Vector2.from_angle(charge.angle + i * PI / 2)
+	for direction: Vector2 in charge.directions:
 		_shoot(charge.p, direction * speed, charge.color)
 	rings.append({"p":charge.p,"color":charge.color,"life":0.28})
 
 func _prepare_lanes() -> void:
-	var axis := Vector2.RIGHT if lane_wave % 2 == 0 else Vector2.DOWN
-	var across := Vector2.DOWN if lane_wave % 2 == 0 else Vector2.RIGHT
-	var mode: int = LANE_MODES[lane_wave % LANE_MODES.size()]
+	if lane_pool.is_empty():
+		lane_pool.assign(range(LANE_PATTERNS.size()))
+		lane_pool.shuffle()
+		if lane_pool.back() == last_lane:
+			var swap := randi_range(0, lane_pool.size() - 2)
+			lane_pool[-1] = lane_pool[swap]
+			lane_pool[swap] = last_lane
+	last_lane = lane_pool.pop_back()
+	var directions: Array = LANE_PATTERNS[last_lane]
+	var across := Vector2.DOWN if directions[0].x != 0 else Vector2.RIGHT
 	var count := mini(9 + floori(elapsed / 20.0), 13)
 	var spacing := FIELD.size.x / count
 	var offset := randf_range(-0.21, 0.21)
-	var first := 1 if randf() < 0.5 else -1
+	var first := randi_range(0, directions.size() - 1)
 	for i in count:
-		var sign_value := mode if mode != 0 else (first if i % 2 == 0 else -first)
-		var dir := axis * sign_value
+		var dir: Vector2 = directions[(first + i) % directions.size()]
 		var point := FIELD.get_center() + across * ((i + 0.5 + offset) * spacing - FIELD.size.x / 2)
-		lanes.append({"start":point - dir * FIELD.size.x / 2, "dir":dir, "speed_scale":1.0 if mode == 0 else 2.0})
+		lanes.append({"start":point - dir * FIELD.size.x / 2, "dir":dir, "speed_scale":2.0 if directions.size() == 1 else 1.0})
 	lane_fuse = LANE_WARNING
-	lane_wave += 1
 
 func _update_lanes(delta: float, difficulty: float) -> void:
 	if lanes.is_empty():
@@ -249,7 +270,7 @@ func _physics_process(delta: float) -> void:
 	if shot_timer <= 0:
 		_incoming(difficulty)
 		shot_timer = lerpf(0.50,0.11,difficulty)
-	if elapsed >= next_burst_at:
+	if elapsed >= next_burst_at or (elapsed >= STAR_START and not star_introduced):
 		_charge()
 		next_burst_at = elapsed + lerpf(2.35,0.70,difficulty)
 	for c in charges:
@@ -302,8 +323,7 @@ func _draw() -> void:
 	_draw_lane_warning()
 	for c in charges:
 		var f: float = c.life / FUSE
-		for i in 4:
-			var dir := Vector2.from_angle(c.angle + i*PI/2)
+		for dir: Vector2 in c.directions:
 			draw_line(c.p+dir*7,c.p+dir*40,c.color,6)
 			draw_dashed_line(c.p+dir*44,c.p+dir*87,Color(c.color,0.52),3,7)
 		draw_arc(c.p,14+f*28,0,TAU,48,Color.WHITE,2)
@@ -326,7 +346,7 @@ func _draw() -> void:
 		_pilot(Vector2(360,231+sin(clock*3)*6))
 	_text(337,"네온 닷지" if ready_screen else "%d초 생존" % floori(elapsed),66)
 	_text(401,"빛나는 탄을 피해 오래 살아남으세요!" if ready_screen else "최고 생존 기록  %d초" % best,26,AQUA)
-	_text(446,"X와 +는 폭발, 화살표는 발사 방향이에요",23,Color("ced7fc"))
+	_text(446,"화살표는 발사 방향, 35초부터 8방향 폭발!",23,Color("ced7fc"))
 	draw_rect(START,AQUA if end_delay <= 0 else Color("6a94a7"))
 	_text(524,"게임 시작" if ready_screen else "다시 도전",32,INK)
 	var assist_color := AQUA if touch_assist else Color("b9c6e7")
