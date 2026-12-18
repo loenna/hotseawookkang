@@ -13,6 +13,7 @@ const FRUIT_COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e
 const MERGE_SCORES := [0, 1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 66]
 const DROP_LIMIT := 5
 const UI_FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
+const MERGE_INTERVAL := 0.1
 const DROP_STABLE_TIME := 0.35
 const STABLE_LINEAR_SPEED := 12.0
 const STABLE_ANGULAR_SPEED := 0.35
@@ -29,6 +30,8 @@ var game_over := false
 var touch_aiming := false
 var touch_index := -1
 var danger_time := 0.0
+var merge_queue: Array[Array] = []
+var merge_cooldown := 0.0
 var active_drop: RigidBody2D
 var drop_stable_time := 0.0
 var last_viewport_size := Vector2.ZERO
@@ -142,12 +145,17 @@ func _process(delta: float) -> void:
 	if not game_started or game_over:
 		return
 	impact_delay = maxf(0.0, impact_delay - delta)
+	_update_merges(delta)
 	_update_drop_lock(delta)
 	var in_danger := false
 	for fruit in fruits:
 		if is_instance_valid(fruit) and fruit.get_meta("settled", false) and fruit.global_position.y - _radius(fruit.get_meta("level", 0)) < DANGER_LINE:
 			in_danger = true
 			break
+	# Let queued merges settle before deciding whether the stack is too high.
+	if not merge_queue.is_empty() or merge_cooldown > 0.0:
+		queue_redraw()
+		return
 	if in_danger:
 		danger_time += delta
 	else:
@@ -368,6 +376,8 @@ func _button_style(color: Color) -> StyleBoxFlat:
 
 
 func _reset_round() -> void:
+	merge_queue.clear()
+	merge_cooldown = 0.0
 	for fruit in fruits:
 		if is_instance_valid(fruit):
 			fruit.queue_free()
@@ -475,7 +485,20 @@ func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
 		return
 	source.set_meta("merging", true)
 	other.set_meta("merging", true)
-	_merge_fruits.call_deferred(source, other)
+	# Keep waiting pairs together, without changing physics inside the contact callback.
+	source.set_deferred("freeze", true)
+	other.set_deferred("freeze", true)
+	merge_queue.append([source, other])
+
+
+func _update_merges(delta: float) -> void:
+	merge_cooldown = maxf(0.0, merge_cooldown - delta)
+	if merge_queue.is_empty() or merge_cooldown > 0.000001:
+		return
+	# At most one merge per rendered frame, even after a slow frame.
+	var pair: Array = merge_queue.pop_front()
+	_merge_fruits(pair[0], pair[1])
+	merge_cooldown = MERGE_INTERVAL
 
 
 func _merge_fruits(first: RigidBody2D, second: RigidBody2D) -> void:
