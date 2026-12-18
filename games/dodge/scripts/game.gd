@@ -325,7 +325,7 @@ func _physics_process(delta: float) -> void:
 	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	axis += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)), int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if finger != -1 and touch_mode == TouchMode.STICK:
-		player = _clamp_pos(player + stick_axis * STICK_SPEED * delta)
+		player = _clamp_pos(player + stick_axis.normalized() * STICK_SPEED * delta)
 	elif axis != Vector2.ZERO and finger == -1:
 		player = _clamp_pos(player + axis.normalized() * 345 * delta)
 	trail.push_front(player)
