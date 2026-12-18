@@ -3,7 +3,13 @@ extends Node2D
 const FONT := preload("res://fonts/Cafe24Ssurround-v2.0.ttf")
 const FIELD := Rect2(18, 98, 684, 684)
 const START := Rect2(185, 470, 350, 84)
-const ASSIST_BUTTON := Rect2(185, 572, 350, 78)
+enum TouchMode { STICK, ASSIST, DIRECT }
+const MODE_NAMES := ["조이스틱", "보정 터치", "직접 터치"]
+const MODE_ROW := Rect2(90, 576, 540, 78)
+const PAD := Rect2(0, 800, 720, 280)
+const STICK_RADIUS := 68.0
+const DEAD_ZONE := 7.0
+const STICK_SPEED := 455.0
 const TOUCH_OFFSET := 104.0
 const AQUA := Color("55ffe1")
 const ROSE := Color("ff537f")
@@ -29,7 +35,9 @@ const SAVE := "user://dodge.cfg"
 var state := "ready"
 var player := FIELD.get_center()
 var finger := -1
-var touch_assist := true
+var touch_mode := TouchMode.ASSIST
+var stick_origin := PAD.get_center()
+var stick_axis := Vector2.ZERO
 var elapsed := 0.0
 var end_delay := 0.0
 var best := 0
@@ -61,14 +69,21 @@ func _ready() -> void:
 	if config.load(SAVE) == OK:
 		best = config.get_value("scores", "best", 0)
 
-	touch_assist = config.get_value("controls", "touch_assist", true)
+	var mobile := OS.has_feature("mobile")
+	if OS.has_feature("web"):
+		mobile = bool(JavaScriptBridge.eval("window.matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && !window.matchMedia('(hover: hover)').matches)"))
+	var default_mode := TouchMode.STICK if mobile else TouchMode.ASSIST
+	if not mobile and not config.get_value("controls", "touch_assist", true):
+		default_mode = TouchMode.DIRECT
+	touch_mode = config.get_value("controls", "touch_mode", default_mode)
+	_apply_touch_mode()
 	music_enabled = config.get_value("audio", "enabled", true)
 	music.stream = preload("res://audio/aftergrid.ogg")
 	music.volume_db = MUSIC_DB
 	music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(music)
 	music_button = menu.add_sound("BGM ON" if music_enabled else "BGM OFF", _toggle_music)
-	menu.suspended.connect(func(): finger = -1)
+	menu.suspended.connect(_release_pointer)
 	menu.continued.connect(_sync_music)
 
 func _toggle_music() -> void:
@@ -97,7 +112,7 @@ func _start() -> void:
 		music.play(0.0)
 	state = "playing"
 	player = FIELD.get_center()
-	finger = -1
+	_release_pointer()
 	elapsed = 0.0
 	shot_timer = 0.3
 	next_burst_at = BURST_START
@@ -113,12 +128,56 @@ func _start() -> void:
 	rings.clear()
 	trail.clear()
 
+func _apply_touch_mode() -> void:
+	_release_pointer()
+	get_window().content_scale_size = Vector2i(720, 1080 if touch_mode == TouchMode.STICK else 800)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.parent.postMessage({type:'dodge-layout',stick:%s}, location.origin)" % str(touch_mode == TouchMode.STICK))
+	queue_redraw()
+
+func _release_pointer() -> void:
+	finger = -1
+	stick_origin = PAD.get_center()
+	stick_axis = Vector2.ZERO
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_release_pointer()
+
+func _drag_stick(p: Vector2) -> void:
+	var offset := p - stick_origin
+	var strength := clampf((offset.length() - DEAD_ZONE) / (STICK_RADIUS - DEAD_ZONE), 0.0, 1.0)
+	stick_axis = offset.normalized() * strength
+
+func _draw_stick() -> void:
+	draw_rect(PAD, Color("101b35"))
+	draw_line(PAD.position, Vector2(PAD.end.x, PAD.position.y), Color("33496a"), 2)
+	var center := stick_origin.clamp(PAD.position + Vector2.ONE * 116, PAD.end - Vector2.ONE * 116)
+	var knob := center + stick_axis * STICK_RADIUS
+	draw_circle(center, 103, Color(AQUA, 0.05), true, -1, true)
+	draw_circle(center, 96, Color(AQUA, 0.45), false, 3, true)
+	for i in 4:
+		var d := Vector2.RIGHT.rotated(i * PI / 2)
+		var tip := center + d * 83
+		for sign_value in [-1.0, 1.0]:
+			draw_line(tip, tip - 10 * d + d.orthogonal() * float(sign_value) * 10, AQUA, 3, true)
+	draw_circle(knob, 46, Color(AQUA, 0.18), true, -1, true)
+	draw_circle(knob, 35, AQUA, true, -1, true)
+	draw_circle(knob, 25, Color("205975"), true, -1, true)
+	if finger == -1:
+		_text(944, "이 영역을 누르고", 22, Color("bed3f4"), 10, 235)
+		_text(944, "원하는 쪽으로 밀기", 22, Color("bed3f4"), 475, 235)
+
 func _touch_position(p: Vector2) -> Vector2:
-	if touch_assist:
+	if touch_mode == TouchMode.ASSIST:
 		p.y -= TOUCH_OFFSET
 	return _clamp_pos(p)
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and (not e.pressed or e.canceled):
+		if finger == e.index:
+			_release_pointer()
+		return
 	if menu.covers(e):
 		return
 	if e.device == InputEvent.DEVICE_ID_EMULATION:
@@ -132,24 +191,31 @@ func _input(e: InputEvent) -> void:
 			return
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_SPACE, KEY_ENTER]:
 			_start()
-		elif pressed_pointer and ASSIST_BUTTON.has_point(e.position):
-			touch_assist = not touch_assist
-			config.set_value("controls", "touch_assist", touch_assist)
+		elif pressed_pointer and MODE_ROW.has_point(e.position):
+			touch_mode = floori((e.position.x - MODE_ROW.position.x) / 180.0)
+			config.set_value("controls", "touch_mode", touch_mode)
 			config.save(SAVE)
-			queue_redraw()
+			_apply_touch_mode()
 		elif pressed_pointer and START.has_point(e.position):
 			_start()
 		# Keep the starting touch active for the first drag.
 		if state != "playing" or not (e is InputEventScreenTouch):
 			return
 	if e is InputEventScreenTouch:
-		if e.pressed and finger == -1:
-			finger = e.index
+		if finger != -1:
+			return
+		if touch_mode == TouchMode.STICK:
+			if not PAD.has_point(e.position):
+				return
+			stick_origin = e.position
+		else:
 			player = _touch_position(e.position)
-		elif not e.pressed and finger == e.index:
-			finger = -1
+		finger = e.index
 	elif e is InputEventScreenDrag and e.index == finger:
-		player = _touch_position(e.position)
+		if touch_mode == TouchMode.STICK:
+			_drag_stick(e.position)
+		else:
+			player = _touch_position(e.position)
 	elif finger == -1 and (e is InputEventMouseMotion or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
 		player = _clamp_pos(e.position)
 
@@ -164,7 +230,7 @@ func _finish() -> void:
 		fade.tween_callback(music.stop)
 	state = "over"
 	end_delay = 0.5
-	finger = -1
+	_release_pointer()
 	var seconds := floori(elapsed)
 	if seconds > best:
 		best = seconds
@@ -258,7 +324,9 @@ func _physics_process(delta: float) -> void:
 		return
 	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	axis += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)), int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
-	if axis != Vector2.ZERO and finger == -1:
+	if finger != -1 and touch_mode == TouchMode.STICK:
+		player = _clamp_pos(player + stick_axis * STICK_SPEED * delta)
+	elif axis != Vector2.ZERO and finger == -1:
 		player = _clamp_pos(player + axis.normalized() * 345 * delta)
 	trail.push_front(player)
 	if trail.size() > 10:
@@ -335,6 +403,8 @@ func _draw() -> void:
 		draw_line(b.p,b.p-b.v*0.1,Color(b.color,0.28),6)
 		_orb(b.p,b.color)
 	_pilot(player)
+	if touch_mode == TouchMode.STICK:
+		_draw_stick()
 	if state == "playing":
 		return
 	var ready_screen := state == "ready"
@@ -349,13 +419,13 @@ func _draw() -> void:
 	_text(446,"화살표는 발사 방향, 35초부터 8방향 폭발!",23,Color("ced7fc"))
 	draw_rect(START,AQUA if end_delay <= 0 else Color("6a94a7"))
 	_text(524,"게임 시작" if ready_screen else "다시 도전",32,INK)
-	var assist_color := AQUA if touch_assist else Color("b9c6e7")
-	draw_rect(ASSIST_BUTTON, INK)
-	draw_rect(ASSIST_BUTTON, assist_color, false, 2)
-	_text(620, "터치 보정 모드", 25, Color.WHITE, 195, 207)
-	draw_rect(Rect2(405,590,110,42), Color(assist_color, 0.18))
-	_text(619, "ON" if touch_assist else "OFF", 24, assist_color, 405, 110)
-	_text(684,"마우스 · 방향키 · WASD · 터치 드래그",21,Color("b9c6e7"))
+	for i in MODE_NAMES.size():
+		var rect := Rect2(MODE_ROW.position + Vector2(180 * i + 3, 0), Vector2(174, 78))
+		var selected := touch_mode == i
+		draw_rect(rect, AQUA if selected else INK)
+		draw_rect(rect, AQUA if selected else Color("65799c"), false, 2)
+		_text(624, MODE_NAMES[i], 24, INK if selected else Color.WHITE, rect.position.x, rect.size.x)
+	_text(695,"터치 조작 선택  ·  PC는 마우스 또는 WASD",21,Color("b9c6e7"))
 
 func _abandon() -> void:
 	if OS.has_feature("web"):

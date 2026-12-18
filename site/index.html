@@ -52,6 +52,7 @@
     .dodge-art{background:radial-gradient(circle,#22366e,#090f24)}
     .dodge-art .game-art-sticker{background:#111b36;border-color:#55ffe1;color:#55ffe1;box-shadow:0 0 24px #55ffe14a;transform:none}
     .game-player[data-game="dodge"] .frame-wrap{aspect-ratio:9/10;max-height:clamp(340px,calc(100svh - 116px),820px);min-height:0;background:#090f24}
+    .game-player[data-game="dodge"].stick-layout .frame-wrap{aspect-ratio:2/3}
     .game-player[data-game="dodge"] .game-frame{min-height:0;touch-action:none}
     .game-player[data-game="dodge"]:fullscreen .frame-wrap{width:100%;height:calc(100dvh - 88px);max-height:none;aspect-ratio:auto}
     .game-player[data-game="dodge"]:fullscreen .game-layout{grid-template-columns:1fr}
@@ -218,6 +219,10 @@
     window.addEventListener("message", (event) => {
       if (gamePlayer.hidden || event.origin !== location.origin || event.source !== gameFrame.contentWindow) return;
       const game = gameFrame.dataset.game === "luck" ? "luck-proof" : gameFrame.dataset.game;
+      if (game === "dodge" && event.data?.type === "dodge-layout") {
+        gamePlayer.classList.toggle("stick-layout", event.data.stick === true);
+        return;
+      }
       if (event.data?.type === game + "-start" && scrollButton.hidden) {
         scrollButton.hidden = false;
         setScrollLock(true);
@@ -258,6 +263,7 @@
     document.querySelectorAll("[data-launch-game]").forEach((button) => {
       button.addEventListener("click", () => {
         endPlay();
+        gamePlayer.classList.remove("stick-layout");
         gamePlayer.hidden = false;
         playerTitle.textContent = button.dataset.title;
         gamePlayer.dataset.game = button.dataset.game;
