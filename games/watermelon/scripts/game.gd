@@ -429,7 +429,7 @@ func _drop_fruit(x: float) -> void:
 func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 	var body := RigidBody2D.new()
 	body.position = at
-	body.mass = maxf(0.4, _radius(level) / 35.0)
+	body.mass = 1.0
 	body.physics_material_override = fruit_material
 	body.gravity_scale = 1.6
 	body.linear_damp = 0.15
@@ -519,7 +519,7 @@ func _merge_fruits(first: RigidBody2D, second: RigidBody2D) -> void:
 	if resulting_level < FRUIT_RADII.size():
 		var merged := _make_fruit(resulting_level, merge_position, true)
 		merged.linear_velocity = Vector2(0.0, -38.0)
-		merged.apply_torque_impulse(rng.randf_range(-8.0, 8.0))
+		merged.angular_velocity = rng.randf_range(-0.01, 0.01)
 		if continues_active_drop:
 			active_drop = merged
 			drop_stable_time = 0.0
