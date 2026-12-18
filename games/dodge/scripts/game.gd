@@ -9,7 +9,7 @@ const MODE_ROW := Rect2(90, 576, 540, 78)
 const PAD := Rect2(0, 800, 720, 280)
 const STICK_RADIUS := 68.0
 const DEAD_ZONE := 7.0
-const STICK_SPEED := 455.0
+const MOVE_SPEED := 345.0
 const TOUCH_OFFSET := 104.0
 const AQUA := Color("55ffe1")
 const ROSE := Color("ff537f")
@@ -325,9 +325,9 @@ func _physics_process(delta: float) -> void:
 	var axis := Input.get_vector("ui_left","ui_right","ui_up","ui_down")
 	axis += Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)), int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if finger != -1 and touch_mode == TouchMode.STICK:
-		player = _clamp_pos(player + stick_axis.normalized() * STICK_SPEED * delta)
+		player = _clamp_pos(player + stick_axis.normalized() * MOVE_SPEED * delta)
 	elif axis != Vector2.ZERO and finger == -1:
-		player = _clamp_pos(player + axis.normalized() * 345 * delta)
+		player = _clamp_pos(player + axis.normalized() * MOVE_SPEED * delta)
 	trail.push_front(player)
 	if trail.size() > 10:
 		trail.pop_back()
