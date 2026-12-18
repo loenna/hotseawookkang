@@ -43,7 +43,7 @@ def prepare_game(folder):
 
 
 home = site / "index.html"
-for game in ("luck-proof", "watermelon"):
+for game in ("luck-proof", "watermelon", "alkkagi"):
     directory = site / "games" / game
     prepare_game(directory)
     base = f"./games/{game}/"
