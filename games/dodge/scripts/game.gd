@@ -58,6 +58,7 @@ func _ready() -> void:
 	music_enabled = config.get_value("audio", "enabled", true)
 	music.stream = preload("res://audio/aftergrid.ogg")
 	music.volume_db = MUSIC_DB
+	music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(music)
 	music_button = menu.add_sound("BGM ON" if music_enabled else "BGM OFF", _toggle_music)
 	menu.suspended.connect(func(): finger = -1)

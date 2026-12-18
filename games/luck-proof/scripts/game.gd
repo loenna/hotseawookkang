@@ -63,6 +63,7 @@ func _ready() -> void:
 	menu.abandoned.connect(_abandon)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	dog_voice.name = "DogVoice"
+	dog_voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(dog_voice)
 	if music_settings.load(MUSIC_SETTINGS) == OK:
 		music_enabled = music_settings.get_value("audio", "music", true)
@@ -70,6 +71,7 @@ func _ready() -> void:
 	music.name = "MorningMusic"
 	music.stream = preload("res://audio/window-seat.ogg")
 	music.volume_db = -40.0
+	music.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	add_child(music)
 	rng.randomize()
 	_build_ui()

@@ -46,11 +46,82 @@ var start_button: Button
 
 var menu := preload("res://pause_menu.gd").new()
 
+const AUDIO_SETTINGS := "user://fruit_audio.cfg"
+const FLOOR_SOUND := preload("res://audio/floor.wav")
+const TAP_SOUND := preload("res://audio/tap.wav")
+var audio_config := ConfigFile.new()
+var music := AudioStreamPlayer.new()
+var impact := AudioStreamPlayer.new()
+var splash := AudioStreamPlayer.new()
+var music_enabled := true
+var effects_enabled := true
+var music_button: Button
+var effects_button: Button
+var impact_delay := 0.0
+
+func _setup_audio() -> void:
+	if audio_config.load(AUDIO_SETTINGS) == OK:
+		music_enabled = audio_config.get_value("audio", "music", true)
+		effects_enabled = audio_config.get_value("audio", "effects", true)
+	for player in [music, impact, splash]:
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		add_child(player)
+	music.stream = preload("res://audio/citrus.wav")
+	music.volume_db = -15.0
+	splash.stream = preload("res://audio/splash.wav")
+	splash.max_polyphony = 3
+	splash.volume_db = -8.0
+	music_button = menu.add_sound("BGM ON" if music_enabled else "BGM OFF", _toggle_music)
+	effects_button = menu.add_sound("Effect ON" if effects_enabled else "Effect OFF", _toggle_effects)
+	menu.continued.connect(_sync_music)
+
+func _toggle_music() -> void:
+	music_enabled = not music_enabled
+	music_button.text = "BGM ON" if music_enabled else "BGM OFF"
+	audio_config.set_value("audio", "music", music_enabled)
+	audio_config.save(AUDIO_SETTINGS)
+
+func _sync_music() -> void:
+	if not music_enabled:
+		music.stop()
+	elif not music.playing:
+		music.play()
+
+func _toggle_effects() -> void:
+	effects_enabled = not effects_enabled
+	effects_button.text = "Effect ON" if effects_enabled else "Effect OFF"
+	audio_config.set_value("audio", "effects", effects_enabled)
+	audio_config.save(AUDIO_SETTINGS)
+	if not effects_enabled:
+		impact.stop()
+		splash.stop()
+
+func _play_impact(source: RigidBody2D, other: Node) -> void:
+	if not effects_enabled or impact_delay > 0.0:
+		return
+	var speed := source.linear_velocity.length()
+	var floor_hit := false
+	if other is StaticBody2D:
+		floor_hit = other.position.y == FIELD_BOTTOM
+		speed = absf(source.linear_velocity.y if floor_hit else source.linear_velocity.x)
+	elif other is RigidBody2D:
+		speed = (source.linear_velocity - other.linear_velocity).length()
+	# Contact events can arrive after the physics solver has slowed the fruit.
+	if speed < 32.0 and source.get_meta("settled", false) and other.get_meta("settled", true):
+		return
+	impact_delay = 0.105
+	impact.stream = FLOOR_SOUND if floor_hit else TAP_SOUND
+	impact.volume_db = -14.0 + clampf(speed / 180.0, 0.0, 1.0) * 6.0
+	impact.pitch_scale = 1.08 - 0.025 * int(source.get_meta("level"))
+	impact.play()
+
+
 func _ready() -> void:
 	add_child(menu)
 	menu.setup(UI_FONT, 0.5, Vector2(-63, 16))
 	menu.abandoned.connect(_abandon)
 	menu.suspended.connect(_cancel_aim)
+	_setup_audio()
 	fruit_material.bounce = 0.15
 	rng.randomize()
 	_layout_world()
@@ -70,6 +141,7 @@ func _process(delta: float) -> void:
 	_layout_world()
 	if not game_started or game_over:
 		return
+	impact_delay = maxf(0.0, impact_delay - delta)
 	_update_drop_lock(delta)
 	var in_danger := false
 	for fruit in fruits:
@@ -317,6 +389,8 @@ func _start_game() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.parent.postMessage({type: 'watermelon-start'}, window.location.origin);")
 	_reset_round()
+	impact_delay = 0.0
+	_sync_music()
 	game_started = true
 	game_over = false
 	overlay.visible = false
@@ -386,6 +460,8 @@ func _make_fruit(level: int, at: Vector2, settled: bool) -> RigidBody2D:
 func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
 	if not game_started or game_over or not is_instance_valid(source) or not is_instance_valid(other):
 		return
+	if other.get_meta("level", -1) != source.get_meta("level"):
+		_play_impact(source, other)
 	if not other is RigidBody2D or not other.has_meta("level"):
 		source.set_meta("settled", true)
 		return
@@ -405,6 +481,9 @@ func _on_fruit_contact(other: Node, source: RigidBody2D) -> void:
 func _merge_fruits(first: RigidBody2D, second: RigidBody2D) -> void:
 	if not is_instance_valid(first) or not is_instance_valid(second):
 		return
+	if effects_enabled:
+		impact_delay = 0.12
+		splash.play()
 	var old_level := int(first.get_meta("level"))
 	var continues_active_drop := first == active_drop or second == active_drop
 	var merge_position := (first.position + second.position) * 0.5
@@ -449,6 +528,7 @@ func _end_game() -> void:
 	menu.trigger.hide()
 	if game_over:
 		return
+	music.stop()
 	game_over = true
 	game_started = false
 	active_drop = null

@@ -35,17 +35,18 @@ func _ready() -> void:
 	add_child(menu)
 	menu.setup(FONT, 1.0, Vector2(-150, 106))
 	menu.abandoned.connect(_abandon)
-	menu.trigger.show()
 	menu.suspended.connect(func(): drag = -1)
 	if OS.has_feature("web"):
 		online = bool(JavaScriptBridge.eval("location.search.includes('mode=room')"))
 	if online:
+		menu.trigger.show()
 		phase = "sync"
 	else:
 		seed_value = randi_range(1, 9999)
-		new_turn()
+		phase = "ready"
 
 func new_turn() -> void:
+	menu.trigger.show()
 	clock = 0
 	drag = -1
 	if hits.max() >= TARGET or turn >= MAX_TURNS:
@@ -152,6 +153,9 @@ func _input(event: InputEvent) -> void:
 		var p: Vector2 = event.position
 		if not event.pressed:
 			drag = -1
+			return
+		if phase == "ready" and Rect2(355, 315, 250, 72).has_point(p):
+			new_turn()
 			return
 		if phase == "end" and Rect2(355, 315, 250, 72).has_point(p):
 			if online:
@@ -302,9 +306,15 @@ func _draw() -> void:
 		disc(Vector2(x+260*ratio,553),12,Color.WHITE)
 	box(Rect2(724,487,211,91),GOLD if can_play() else Color("d7dfda"))
 	label("던지기" if can_play() else "대기",829,544,32)
-	if phase == "end":
+	if phase in ["ready", "end"]:
 		draw_rect(Rect2(0,0,960,600),Color("17223699"))
 		box(Rect2(240,160,480,260),Color("fff9e8"),28)
+		if phase == "ready":
+			label("담장 너머 멍냥전",480,233,40)
+			label("멍이 AI와 먼저 3번 맞히기",480,288,22)
+			box(Rect2(355,315,250,72),GOLD)
+			label("게임 시작",480,362,28)
+			return
 		var result := "무승부" if hits[0]==hits[1] else ("승리!" if hits[seat]>hits[1-seat] else "아쉽게 패배!")
 		label(result,480,233,44)
 		label("%d  :  %d" % hits,480,288,32)
