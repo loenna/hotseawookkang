@@ -185,6 +185,7 @@
 
     const gamePlayer = document.querySelector("#gamePlayer");
     const gameFrame = document.querySelector("#gameFrame");
+    const frameHost = gameFrame.parentElement;
     const playerTitle = document.querySelector("#playerTitle");
 
     const scrollButton = document.querySelector("#scrollButton");
@@ -231,14 +232,22 @@
       }
     });
 
+    function unloadGame() {
+      // Detach first to discard the game document, its audio and its navigation history.
+      // Reuse the element so score listeners still reference the current contentWindow.
+      gameFrame.remove();
+      gameFrame.removeAttribute("src");
+      delete gameFrame.dataset.game;
+    }
+
     function closeGame() {
       endPlay();
       if (gamePlayer.hidden) return;
+      unloadGame();
       gamePlayer.hidden = true;
-      gameFrame.removeAttribute("src");
-      delete gameFrame.dataset.game;
       delete gamePlayer.dataset.game;
       gameFrame.title = "미니게임 화면";
+      frameHost.appendChild(gameFrame);
       playerTitle.textContent = "게임";
       window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: null } }));
     }
@@ -257,12 +266,17 @@
 
     tabs.forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
     document.querySelectorAll("[data-show-tab]").forEach((button) => button.addEventListener("click", () => activateTab(button.dataset.showTab)));
-    window.addEventListener("popstate", () => activateTab(location.hash.slice(1), false));
+    window.addEventListener("popstate", () => {
+      closeGame();
+      activateTab(location.hash.slice(1), false);
+    });
+    window.addEventListener("pagehide", closeGame);
     activateTab(location.hash.slice(1) || "home", false);
 
     document.querySelectorAll("[data-launch-game]").forEach((button) => {
       button.addEventListener("click", () => {
         endPlay();
+        unloadGame();
         gamePlayer.classList.remove("stick-layout");
         gamePlayer.hidden = false;
         playerTitle.textContent = button.dataset.title;
@@ -272,6 +286,7 @@
         window.dispatchEvent(new CustomEvent("maesaekkang:game-selected", { detail: { game: button.dataset.game } }));
         gameFrame.title = `${button.dataset.title} 게임 화면`;
         gameFrame.src = button.dataset.src;
+        frameHost.appendChild(gameFrame);
         gamePlayer.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     });
