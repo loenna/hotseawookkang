@@ -280,7 +280,7 @@ func _build_ui() -> void:
 	var score_box := VBoxContainer.new()
 	score_box.add_theme_constant_override("separation", 2)
 	top.add_child(score_box)
-	var score_caption := _label("SCORE", 16, Color("74816d"))
+	var score_caption := _label("SCORE", 16, Color("674421"))
 	score_box.add_child(score_caption)
 	score_label = _label("0", 31, Color("283d30"))
 	score_box.add_child(score_label)
@@ -291,14 +291,14 @@ func _build_ui() -> void:
 	next_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	next_box.add_theme_constant_override("separation", 2)
 	top.add_child(next_box)
-	var next_caption := _label("NEXT", 16, Color("74816d"))
+	var next_caption := _label("NEXT", 16, Color("674421"))
 	next_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	next_box.add_child(next_caption)
 	next_label = _label("", 23, Color("283d30"))
 	next_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	next_box.add_child(next_label)
 
-	hint_label = _label("좌우로 조준한 뒤 클릭하거나 손을 떼면 과일이 떨어져요", 16, Color("485847"))
+	hint_label = _label("좌우로 조준한 뒤 클릭하거나 손을 떼면 과일이 떨어져요", 16, Color("503218"))
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.anchor_left = 0.05
 	hint_label.anchor_top = 0.94
@@ -558,15 +558,61 @@ func _radius(level: int) -> float:
 	return FRUIT_RADII[clampi(level, 0, FRUIT_RADII.size() - 1)]
 
 
+func _draw_bin() -> void:
+	# Front edges meet the inner faces of the two walls and the floor.
+	var left := FIELD_LEFT + 10.0
+	var right := FIELD_RIGHT - 10.0
+	var bottom := FIELD_BOTTOM - 12.0
+	var lip := FIELD_TOP - 8.0
+	var back := lip - 57.0
+	var inset := 39.0
+	var rim := Color("ffdf87")
+	var inner := Rect2(left + inset, back, right - left - inset * 2, bottom - back - 55)
+	var a := inner.position
+	var b := Vector2(inner.end.x, back)
+	var c := inner.end
+	var d := Vector2(a.x, c.y)
+	var tl := Vector2(left, lip)
+	var tr := Vector2(right, lip)
+	var bl := Vector2(left, bottom)
+	var br := Vector2(right, bottom)
+
+	# Soft contact shadow under the base.
+	for i in range(4, 0, -1):
+		draw_line(bl + Vector2(3, 12), br + Vector2(3, 12), Color("84441618"), 6.0 + i * 4, true)
+	draw_rect(inner, Color("ffebba"))
+	draw_colored_polygon(PackedVector2Array([tl, a, d, bl]), Color("e6c37a"))
+	draw_colored_polygon(PackedVector2Array([b, tr, br, c]), Color("dfb96e"))
+	draw_colored_polygon(PackedVector2Array([bl, d, c, br]), Color("f6d78b"))
+	draw_line(d, c, Color("fff0bd"), 3.0, true)
+
+	# Rounded golden rails leave the top open for the falling fruit.
+	var rails := PackedVector2Array([tl, a, b, tr, br, bl])
+	draw_polyline(rails, rim, 16.0, true)
+	draw_line(bl, tl, rim, 16.0, true)
+	for corner in rails:
+		draw_circle(corner, 8.0, rim, true, -1.0, true)
+	draw_line(a, b, Color("ffefae"), 5.0, true)
+	draw_line(tl, tr, Color("f8d47c"), 16.0, true)
+	draw_line(tl + Vector2(0, -5), tr + Vector2(0, -5), Color("fff2bb"), 4.0, true)
+	draw_line(bl, br, Color("ffe59a"), 15.0, true)
+	draw_line(tl + Vector2(-3, 15), tl + Vector2(-3, 90), Color("fff2bf"), 4.0, true)
+
+	# Keep the actual loss threshold visible, brightening when fruit crosses it.
+	var warning := Color("db884b").lerp(Color("eb5042"), clampf(danger_time * 3.0, 0.0, 1.0))
+	draw_dashed_line(Vector2(left, DANGER_LINE), Vector2(right, DANGER_LINE), warning, 3.0, 12.0, true, true)
+
+
 func _draw() -> void:
-	draw_rect(Rect2(0, 0, 720, 960), Color("f4f1e5"))
-	draw_rect(Rect2(32, 124, 656, 790), Color("e6eadc"))
-	draw_rect(Rect2(58, 168, 604, 740), Color("fffdf6"))
-	draw_rect(Rect2(FIELD_LEFT, FIELD_TOP, FIELD_RIGHT - FIELD_LEFT, FIELD_BOTTOM - FIELD_TOP), Color("f8f5e9"))
-	draw_rect(Rect2(FIELD_LEFT - 10, FIELD_TOP, 20, FIELD_BOTTOM - FIELD_TOP), Color("bdab82"))
-	draw_rect(Rect2(FIELD_RIGHT - 10, FIELD_TOP, 20, FIELD_BOTTOM - FIELD_TOP), Color("bdab82"))
-	draw_rect(Rect2(FIELD_LEFT, FIELD_BOTTOM - 12, FIELD_RIGHT - FIELD_LEFT, 24), Color("bdab82"))
-	draw_line(Vector2(FIELD_LEFT, DANGER_LINE), Vector2(FIELD_RIGHT, DANGER_LINE), Color(0.90, 0.35, 0.31, 0.7), 2.0, true)
+	var viewport := get_viewport_rect().size / scale
+	var origin := -position / scale
+	var bounds := Rect2(origin, viewport)
+	var honey := Color("efb966")
+	var caramel := Color("d79952")
+	draw_polygon(PackedVector2Array([origin, Vector2(bounds.end.x, origin.y), bounds.end, Vector2(origin.x, bounds.end.y)]),
+		PackedColorArray([honey, honey, caramel, caramel]))
+	_draw_bin()
+
 	if game_started and not game_over and not is_instance_valid(active_drop):
 		draw_line(Vector2(current_x, 125), Vector2(current_x, 174), Color("87957c"), 2.0, true)
 

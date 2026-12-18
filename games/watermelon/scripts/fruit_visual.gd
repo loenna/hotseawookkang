@@ -2,7 +2,7 @@ extends Node2D
 
 const RADII := [17.1, 24.046875, 34.2, 45.0, 55.125, 66.375, 78.75, 92.25, 106.875, 123.75, 141.75]
 const COLORS := ["e75260", "f36b73", "7652a8", "f5a43b", "ef7138", "d84d4e", "97b95d", "f5a6a0", "eac846", "a8d856", "329d58"]
-const OUTLINE := Color("000000ff")
+const OUTLINE_DARKENING := 0.32
 const HALLABONG_BUMP_CENTER := Vector2(0, -0.75)
 const HALLABONG_BUMP_RADIUS := 0.28
 
@@ -80,7 +80,7 @@ func _draw_grapes(r: float, color: Color) -> void:
 		var berry_radius: float = berry_radii[index]
 		draw_circle(center + Vector2(0, 2), berry_radius, color.darkened(0.17))
 	for index in range(berries.size()):
-		draw_circle(centers[index], berry_radii[index] + outline_width * 0.7, OUTLINE)
+		draw_circle(centers[index], berry_radii[index] + outline_width * 0.77, color.darkened(OUTLINE_DARKENING))
 	for index in range(berries.size()):
 		var center: Vector2 = centers[index]
 		var berry_radius: float = berry_radii[index]
@@ -94,7 +94,7 @@ func _draw_citrus(r: float, color: Color) -> void:
 	var bump := HALLABONG_BUMP_CENTER * r
 	var radius := HALLABONG_BUMP_RADIUS * r
 	var outline_width := 2.65
-	draw_circle(bump, radius + outline_width * 0.5, OUTLINE, true, -1.0, true)
+	draw_circle(bump, radius + outline_width * 0.5, color.darkened(OUTLINE_DARKENING), true, -1.0, true)
 	_draw_shape(_ellipse_points(r * 0.90, r * 0.90), color)
 	# Cover the body's outline where the two circles meet.
 	draw_circle(bump, radius - outline_width * 0.5, color, true, -1.0, true)
@@ -227,9 +227,12 @@ func _draw_face(r: float, level: int) -> void:
 		2: # 포도
 			draw_circle(Vector2(0, 23), 9, INK, true, -1, true)
 		3: # 한라봉
-			draw_circle(Vector2(0, 27), 9, INK)
-			draw_circle(Vector2(0, 27), 6, TONGUE)
-			draw_arc(Vector2(0, 15), 15, 0.1, PI - 0.1, 16, INK, pen, true)
+			var diamond := PackedVector2Array([
+				Vector2(0, 12), Vector2(14, 24), Vector2(0, 36), Vector2(-14, 24)
+			])
+			draw_colored_polygon(diamond, TONGUE)
+			diamond.append(diamond[0])
+			draw_polyline(diamond, INK, pen, true)
 		4: # 감
 			_face_line([Vector2(-10, 24), Vector2(10, 24)], pen)
 		5: # 사과
@@ -279,7 +282,7 @@ func _draw_shape(points: PackedVector2Array, color: Color) -> void:
 	draw_colored_polygon(points, color)
 	var outline := points.duplicate()
 	outline.append(points[0])
-	draw_polyline(outline, OUTLINE, maxf(1.5, float(get_meta("level", 0)) * 0.35 + 1.6), true)
+	draw_polyline(outline, color.darkened(OUTLINE_DARKENING), maxf(1.5, float(get_meta("level", 0)) * 0.35 + 1.6), true)
 	var level := clampi(int(get_meta("level", 0)), 0, RADII.size() - 1)
 	var r: float = RADII[level]
 	draw_circle(Vector2(-r * 0.28, -r * 0.30), maxf(1.8, r * 0.12), Color(1, 1, 1, 0.28))
