@@ -27,6 +27,86 @@ export function installRealtime(app, auth, observeAuth, frame, url) {
 			if (!denied(e)) console.warn("Alkkagi cleanup", e);
 		}
 	}
+	// Keep the visible conversation local. RTDB only holds the last message per seat.
+	function openChat(s) {
+		const panel = document.getElementById("alkChat");
+		const player = document.getElementById("gamePlayer");
+		const body = panel.querySelector("#alkChatBody");
+		const log = panel.querySelector("[role=log]");
+		const status = panel.querySelector("[role=status]");
+		const toggle = panel.querySelector("header button");
+		const form = panel.querySelector("form");
+		const input = form.querySelector("input");
+		const submit = form.querySelector("button");
+		const mine = s.side ? "b" : "a";
+		const peer = s.side ? "a" : "b";
+		const target = ref(db,"alkV1/rooms/"+s.room.key+"/chat/"+mine);
+		let unread = 0, last = 0, timer;
+		panel.hidden = false;
+		player.classList.add("chat-active");
+		body.hidden = false;
+		toggle.textContent = "접기";
+		toggle.setAttribute("aria-expanded","true");
+		submit.disabled = false;
+		status.textContent = "";
+		function append(text, own) {
+			const row = document.createElement("div");
+			const author = document.createElement("b");
+			author.textContent = own ? "나" : "상대";
+			if (own) row.className = "mine";
+			row.append(author,document.createTextNode(text));
+			const follow = own || log.scrollTop + log.clientHeight >= log.scrollHeight - 10;
+			log.append(row);
+			if (log.childElementCount > 50) log.firstElementChild.remove();
+			if (follow) log.scrollTop = log.scrollHeight;
+			if (body.hidden && !own) toggle.textContent = "펼치기 (" + (++unread) + ")";
+		}
+		toggle.onclick = ()=>{
+			body.hidden = !body.hidden;
+			player.classList.toggle("chat-folded",body.hidden);
+			toggle.setAttribute("aria-expanded",String(!body.hidden));
+			toggle.textContent = body.hidden ? "펼치기" : "접기";
+			unread = 0;
+			if (!body.hidden) log.scrollTop = log.scrollHeight;
+		};
+		input.onkeydown = e=>{
+			if (e.key==="Enter" && e.isComposing) e.preventDefault();
+		};
+		form.onsubmit = async e=>{
+			e.preventDefault();
+			const text = input.value.trim();
+			if (!valid(s) || submit.disabled || !text || text.length>100) return;
+			submit.disabled = true;
+			status.textContent = "";
+			input.value = "";
+			const start = Date.now();
+			try {
+				await set(target,{text,at:serverTimestamp()});
+				if (valid(s)) append(text,true);
+			} catch (error) {
+				if (!valid(s)) return;
+				if (!input.value) input.value = text;
+				status.textContent = "전송 실패 · 다시 시도해 주세요";
+			} finally {
+				if (valid(s)) timer=setTimeout(()=>{submit.disabled=false;},Math.max(0,900-(Date.now()-start)));
+			}
+		};
+		s.off.push(()=>{
+			clearTimeout(timer);
+			panel.hidden = true;
+			player.classList.remove("chat-active","chat-folded");
+			form.onsubmit = toggle.onclick = input.onkeydown = null;
+			input.value = "";
+			log.replaceChildren();
+			status.textContent = "";
+		});
+		return chat=>{
+			const message = chat?.[peer];
+			if (!message || message.at <= last || typeof message.text!=="string") return;
+			last = message.at;
+			append(message.text,false);
+		};
+	}
 	function stop(message, ended=false) {
 		const s = current;
 		if (!s) return;
@@ -84,6 +164,9 @@ export function installRealtime(app, auth, observeAuth, frame, url) {
 				s.pick = -1;
 				if (r.phase==="end") return stop(null,true);
 			}
+			if (!valid(s)) return;
+			s.chat ??= openChat(s);
+			s.chat(data.chat);
 			const pick = !r.pause && r.phase==="aim" && r.active!==s.uid &&
 				data.pick?.rev===r.rev ? data.pick.index : -1;
 			if (pick !== s.pick) {

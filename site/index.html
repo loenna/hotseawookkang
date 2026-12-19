@@ -77,6 +77,23 @@
     .game-player[data-game="alkkagi"] .frame-wrap{width:100%;height:min(1040px,calc(100svh - 104px),137vw);min-height:0;aspect-ratio:auto;background:#102e2b}
     .game-player[data-game="alkkagi"] .game-frame{min-height:0;touch-action:none}
     .game-player[data-game="alkkagi"]:fullscreen .frame-wrap{height:calc(100dvh - 88px)}
+    .game-player[data-game="alkkagi"].chat-active .frame-wrap{height:min(1040px,max(100px,calc(100dvh - 251px)),137vw)}
+    .alk-chat{max-width:800px;margin:8px auto 0;padding:9px 12px;border-radius:12px;background:#f4f8f4;border:1px solid var(--line);color:#193e39}
+    .alk-chat header{display:flex;align-items:center;gap:8px;font-size:12px;height:22px}
+    .alk-chat header::before{content:"";width:7px;height:7px;border-radius:50%;background:#258464}
+    .alk-chat button{cursor:pointer;font:inherit;font-weight:700;border:0;color:inherit;background:none}
+    .alk-chat header button{margin-left:auto;padding:3px 5px}
+    .alk-chat [role=log]{height:56px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;margin:4px 0;font-size:13px;line-height:18px;overflow-wrap:anywhere}
+    .alk-chat [role=log] b{display:inline-block;margin-right:7px;color:#a04721}
+    .alk-chat [role=log] .mine b{color:#147056}
+    .alk-chat form{display:flex;gap:7px;height:38px}
+    .alk-chat input{min-width:0;flex:1;border:1px solid #cddbd3;background:white;color:var(--deep);border-radius:8px;padding:0 10px;font-size:16px}
+    .alk-chat form button{background:#193e39;color:white;border-radius:8px;padding:0 16px;font-size:13px}
+    .alk-chat form button:disabled{opacity:.55}
+    .alk-chat [role=status]{font-size:11px;color:#a04721}
+    .game-player[data-game="alkkagi"].chat-folded .frame-wrap{height:min(1040px,max(100px,calc(100dvh - 154px)),137vw)}
+    @media(max-height:500px){.alk-chat [role=log]{height:36px}.game-player[data-game="alkkagi"].chat-active:not(.chat-folded) .frame-wrap{height:max(80px,calc(100dvh - 225px))}}
+
   </style>
 </head>
 <body>
@@ -178,6 +195,16 @@
           <div class="game-main">
             <div class="player-toolbar"><h2 id="playerTitle">게임</h2><div class="player-actions"><button class="small-button" id="scrollButton" type="button" aria-label="스크롤 잠금" aria-pressed="false" hidden>스크롤 잠금</button><button class="small-button" id="fullscreenButton" type="button">크게 보기</button><button class="small-button" id="closeGameButton" type="button">닫기</button></div></div>
             <div class="frame-wrap"><iframe class="game-frame" id="gameFrame" title="미니게임 화면" allow="fullscreen; gamepad" loading="lazy"></iframe></div>
+            <section class="alk-chat" id="alkChat" aria-label="대전 채팅" hidden>
+              <header><strong>대전 채팅</strong><span role="status"></span><button type="button" aria-controls="alkChatBody" aria-expanded="true">접기</button></header>
+              <div id="alkChatBody">
+                <div role="log" aria-label="대화 내용" aria-live="polite"></div>
+                <form>
+                  <input aria-label="상대에게 메시지 보내기" placeholder="상대에게 한마디" maxlength="100" autocomplete="off" enterkeyhint="send" required>
+                  <button type="submit">전송</button>
+                </form>
+              </div>
+            </section>
             <p class="player-note">게임 안내에 따라 화면을 터치하거나 클릭해 플레이하세요.</p>
           </div>
           <aside class="player-ranking" aria-label="현재 게임 랭킹">
@@ -208,7 +235,7 @@
     function alignPlayer() {
       if (!page.classList.contains("play-locked") || document.fullscreenElement) return;
       const top = scrollButton.getBoundingClientRect().top;
-      const bottom = gameFrame.getBoundingClientRect().bottom;
+      const bottom = (gamePlayer.classList.contains("chat-active") ? document.getElementById("alkChat") : gameFrame).getBoundingClientRect().bottom;
       if (top < 0 || bottom > window.innerHeight) {
         gamePlayer.scrollIntoView({ behavior: "instant", block: "start" });
       }

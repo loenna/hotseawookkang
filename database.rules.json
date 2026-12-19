@@ -71,6 +71,21 @@
           },
           "$other": {
             ".validate": false
+          },
+          "chat": {
+            "$side": {
+              ".write": "auth != null && ($side == 'a' || $side == 'b') && data.parent().parent().child($side).val() == auth.uid && data.parent().parent().hasChild('b') && data.parent().parent().child('game/phase').val() != 'end' && newData.exists() && (!data.exists() || now >= data.child('at').val() + 800)",
+              ".validate": "data.parent().parent().hasChild('b') && newData.hasChildren(['text','at']) && newData.child('at').val() == now && newData.child('text').isString() && newData.child('text').val().length <= 100 && newData.child('text').val().matches(/.*[^ \\t\\r\\n].*/)",
+              "text": {
+                ".validate": true
+              },
+              "at": {
+                ".validate": true
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
           }
         }
       }
