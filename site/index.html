@@ -74,10 +74,20 @@
     .alk-art .game-art-sticker:after{right:10px;top:12px;background:radial-gradient(circle at 32% 25%,white,#fff7df 55%,#bca784)}
     .game-player[data-game="alkkagi"] .game-layout{grid-template-columns:1fr}
     .game-player[data-game="alkkagi"] .player-ranking,.game-player[data-game="alkkagi"] .player-note{display:none}
-    .game-player[data-game="alkkagi"] .frame-wrap{width:100%;height:min(1040px,calc(100svh - 104px),137vw);min-height:0;aspect-ratio:auto;background:#102e2b}
-    .game-player[data-game="alkkagi"] .game-frame{min-height:0;touch-action:none}
-    .game-player[data-game="alkkagi"]:fullscreen .frame-wrap{height:calc(100dvh - 88px)}
-    .game-player[data-game="alkkagi"].chat-active .frame-wrap{height:min(1040px,max(100px,calc(100dvh - 251px)),137vw)}
+    /* Fit each Godot design to both the available width and viewport height. */
+    .game-player[data-game="luck"]{--game-ratio:960 / 540;--frame-height:calc(100svh - 104px)}
+    .game-player[data-game="alkkagi"]{--game-ratio:864 / 1182;--frame-height:min(1040px,100svh - 104px)}
+    .game-player:is([data-game="luck"],[data-game="alkkagi"]) .frame-wrap{
+      position:relative;margin-inline:auto;min-height:0;max-height:none;
+      width:min(100%,calc(var(--frame-height) * var(--game-ratio)));
+      aspect-ratio:var(--game-ratio);
+    }
+    .game-player:is([data-game="luck"],[data-game="alkkagi"]) .game-frame{position:absolute;inset:0;min-height:0;touch-action:none}
+    .game-player[data-game="alkkagi"] .frame-wrap{background:#102e2b}
+    .game-player:is([data-game="luck"],[data-game="alkkagi"]):fullscreen{--frame-height:calc(100dvh - 88px)}
+    .game-player[data-game="luck"]:fullscreen .game-layout{grid-template-columns:1fr}
+    .game-player[data-game="luck"]:fullscreen :is(.player-ranking,.player-note){display:none}
+    .game-player[data-game="alkkagi"].chat-active{--frame-height:clamp(100px,100dvh - 251px,1040px)}
     .alk-chat{max-width:800px;margin:8px auto 0;padding:9px 12px;border-radius:12px;background:#f4f8f4;border:1px solid var(--line);color:#193e39}
     .alk-chat header{display:flex;align-items:center;gap:8px;font-size:12px;height:22px}
     .alk-chat header::before{content:"";width:7px;height:7px;border-radius:50%;background:#258464}
@@ -91,8 +101,8 @@
     .alk-chat form button{background:#193e39;color:white;border-radius:8px;padding:0 16px;font-size:13px}
     .alk-chat form button:disabled{opacity:.55}
     .alk-chat [role=status]{font-size:11px;color:#a04721}
-    .game-player[data-game="alkkagi"].chat-folded .frame-wrap{height:min(1040px,max(100px,calc(100dvh - 154px)),137vw)}
-    @media(max-height:500px){.alk-chat [role=log]{height:36px}.game-player[data-game="alkkagi"].chat-active:not(.chat-folded) .frame-wrap{height:max(80px,calc(100dvh - 225px))}}
+    .game-player[data-game="alkkagi"].chat-folded{--frame-height:clamp(100px,100dvh - 154px,1040px)}
+    @media(max-height:500px){.alk-chat [role=log]{height:36px}.game-player[data-game="alkkagi"].chat-active:not(.chat-folded){--frame-height:max(80px,100dvh - 225px)}}
 
   </style>
 </head>
