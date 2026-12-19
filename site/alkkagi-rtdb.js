@@ -2,7 +2,7 @@ import {
 	getDatabase, ref, push, get, set, remove, onValue, onDisconnect, runTransaction, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-database.js";
 
-// Only loaded by the opt-in test page. The game uses the same command and inbox protocol.
+// Shares the Godot command and inbox protocol with the legacy Firestore implementation.
 export function installRealtime(app, auth, observeAuth, frame, url) {
 	const db = getDatabase(app, url);
 	const slot = ref(db, "alkV1/waiting");

@@ -153,8 +153,9 @@ if (!firebaseConfigured) {
 	const app = initializeApp(firebaseConfig);
 	const auth = getAuth(app);
 	const db = getFirestore(app);
-	if (new URLSearchParams(location.search).get("alk") === "rtdb") {
-		// Keep test traffic out of the production Firestore queue, even on load failure.
+	// Switch all clients together on rollback. Never split the queue by URL.
+	const useRealtime = true;
+	if (useRealtime) {
 		const unavailable = (source,inbox,cmd) => {
 			if (source===gameFrame.contentWindow && cmd.kind==="join")
 				inbox.push({kind:"error",message:"RTDB 연결을 확인한 뒤 다시 시도해 주세요."});
