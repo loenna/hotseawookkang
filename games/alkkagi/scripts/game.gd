@@ -454,6 +454,12 @@ func _draw() -> void:
 			_text("AI와 대전", AI_BUTTON.get_center().x, 654, 31, INK)
 			_box(MATCH_BUTTON, MINT, 20)
 			_text("매칭 대전", MATCH_BUTTON.get_center().x, 654, 31, INK)
+			draw_set_transform(MATCH_BUTTON.position + Vector2(194, -4), deg_to_rad(-9))
+			_box(Rect2(-53, -18, 106, 42), Color("081f1d66"), 12)
+			_box(Rect2(-53, -21, 106, 42), CREAM, 12)
+			_box(Rect2(-50, -18, 100, 36), Color("bd3925"), 10)
+			_text("공사중", 0, 8, 23, CREAM)
+			draw_set_transform(Vector2.ZERO)
 		else:
 			_box(REMATCH,GOLD,22)
 			_text("메인 화면" if menu.shared else "다시 대결",432,655,33,INK)
