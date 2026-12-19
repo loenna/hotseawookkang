@@ -33,7 +33,7 @@ class Stone:
 		pos = at
 		is_bot = bot_owned
 
-enum Phase { READY, TOSS, HUMAN, BOT, MOVING, RESULT }
+enum Phase { READY, TOSS, HUMAN, BOT, MOVING, RESULT, WAIT, SYNC }
 var phase := Phase.READY
 var stones: Array[Stone] = []
 var selected: Stone
@@ -58,7 +58,10 @@ func _ready() -> void:
 	add_child(menu)
 	menu.setup(FONT, 0.5, Vector2(-63, 46))
 	menu.suspended.connect(_cancel_aim)
-	menu.abandoned.connect(_notify_site.bind("abandon"))
+	menu.abandoned.connect(_leave)
+	menu.suspended.connect(_request_pause)
+	menu.continued.connect(_request_resume)
+	menu.tick.connect(_poll_match)
 
 func _notify_site(kind: String) -> void:
 	if OS.has_feature("web"):
@@ -77,10 +80,10 @@ func _arrange() -> void:
 		for i in 6:
 			stones.append(Stone.new(_grid(i * 2 + 1, 2 if is_bot else 10), is_bot))
 
-func _start() -> void:
+func _start(first := false) -> void:
 	stones.clear()
 	ripples.clear()
-	bot_first = randi_range(0, 1) == 1
+	bot_first = first if menu.shared else randi_range(0, 1) == 1
 	bot_turn = bot_first
 	toss_time = 0.0
 	phase = Phase.TOSS
@@ -117,6 +120,14 @@ func _input(e: InputEvent) -> void:
 		return
 	if (touch or click) and e.pressed:
 		if menu.covers(e) or pointer != -1:
+			return
+		if phase == Phase.WAIT or (phase == Phase.RESULT and menu.shared):
+			if REMATCH.has_point(e.position):
+				_leave()
+				get_tree().reload_current_scene()
+			return
+		if phase == Phase.READY and MATCH_BUTTON.has_point(e.position):
+			_join()
 			return
 		if phase == Phase.READY or phase == Phase.RESULT:
 			var action := AI_BUTTON if phase == Phase.READY else REMATCH
@@ -158,7 +169,13 @@ func _direction() -> Vector2:
 	return pull.normalized().rotated(sin(aim_phase) * _spread())
 
 func _fire() -> void:
-	selected.vel = _direction() * MAX_SPEED * _power()
+	var velocity := _direction() * MAX_SPEED * _power()
+	if menu.shared:
+		_command("shot", {"shot":[stones.find(selected),velocity.x,velocity.y]})
+		_cancel_aim()
+		phase = Phase.SYNC
+		return
+	selected.vel = velocity
 	phase = Phase.MOVING
 	accumulator = 0
 	selected = null
@@ -213,8 +230,12 @@ func _process(delta: float) -> void:
 	if phase == Phase.TOSS:
 		toss_time += delta
 		if toss_time >= TOSS_DURATION + TOSS_HOLD:
-			_arrange()
-			_begin_turn()
+			if menu.shared:
+				_load_board([])
+				_online_turn()
+			else:
+				_arrange()
+				_begin_turn()
 		queue_redraw()
 		return
 	for i in range(ripples.size() - 1, -1, -1):
@@ -222,7 +243,20 @@ func _process(delta: float) -> void:
 		if ripples[i].life <= 0:
 			ripples.remove_at(i)
 	if phase in [Phase.HUMAN, Phase.BOT]:
-		time_left = maxf(0.0, time_left - delta)
+		if menu.shared:
+			time_left = maxf(0.0, (deadline - Time.get_ticks_msec()) / 1000.0)
+			if time_left <= 0.0:
+				_cancel_aim()
+				if Time.get_ticks_msec() >= maxf(retry_at, deadline + 250.0):
+					_command("timeout")
+					retry_at = Time.get_ticks_msec() + 1000
+				queue_redraw()
+				return
+			if phase == Phase.BOT:
+				queue_redraw()
+				return
+		else:
+			time_left = maxf(0.0, time_left - delta)
 		if time_left <= 0.000001:
 			pointer = -1
 			selected = null
@@ -252,7 +286,11 @@ func _process(delta: float) -> void:
 		while accumulator >= STEP:
 			accumulator -= STEP
 			if not _step():
-				_end_turn()
+				if menu.shared:
+					phase = Phase.SYNC
+					_finish_move()
+				else:
+					_end_turn()
 				break
 	queue_redraw()
 
@@ -363,23 +401,27 @@ func _guide() -> void:
 	draw_colored_polygon(PackedVector2Array([tip, base+direction.orthogonal()*14, base-direction.orthogonal()*14]),color)
 	draw_dashed_line(p-pull.normalized()*26,p-pull,Color("fff9db"),4,9,true,true)
 
-func _draw() -> void:
-	draw_rect(Rect2(0,0,864,1182),INK)
+func _draw_players() -> void:
 	for side in 2:
 		var is_bot := side == 1
 		var x := 24 + 593 * side
-		var assigned := phase not in [Phase.READY, Phase.TOSS]
+		var assigned := phase != Phase.TOSS
 		var active := assigned and bot_turn == is_bot and phase != Phase.RESULT
 		_box(Rect2(x,28,223,96),Color("28534a") if active else Color("193e39"),23)
 		if active:
 			_box(Rect2(x+86,117,51,5),GOLD,2)
-		var name_text := "AI" if is_bot else "나"
+		var name_text := _opponent() if is_bot else "나"
 		if assigned:
 			_stone(Vector2(x+43,77),_is_white(is_bot),21.0)
 			_text(name_text,x+95,84,24,CREAM)
 			_text(str(_count(is_bot)),x+169,90,41,GOLD if active else CREAM)
 		else:
 			_text(name_text,x+111,86,30,CREAM)
+
+func _draw() -> void:
+	draw_rect(Rect2(0,0,864,1182),INK)
+	if phase not in [Phase.READY, Phase.WAIT]:
+		_draw_players()
 	_board()
 	for s in stones:
 		_stone(s.pos,_is_white(s.is_bot))
@@ -391,6 +433,16 @@ func _draw() -> void:
 	if phase == Phase.TOSS:
 		_draw_toss()
 		return
+	if phase == Phase.WAIT:
+		_box(Rect2(158,427,548,280),INK,32)
+		_text("매칭 대기 중" if outcome.is_empty() else "매칭 안내",432,510,48,CREAM)
+		_text("상대를 찾고 있어요" + ".".repeat(1 + int(Time.get_ticks_msec()/450.0)%3) if outcome.is_empty() else outcome,432,563,23,MINT)
+		_box(REMATCH,GOLD,22)
+		_text("매칭 취소" if outcome.is_empty() else "돌아가기",432,655,33,INK)
+		return
+	if phase == Phase.SYNC:
+		_text("대전 동기화 중",432,1082,32,GOLD)
+		return
 	if phase in [Phase.READY,Phase.RESULT]:
 		var ready := phase == Phase.READY
 		_box(Rect2(158,436,548,280),Color("653b1f55"),32)
@@ -400,16 +452,11 @@ func _draw() -> void:
 		if ready:
 			_box(AI_BUTTON, GOLD, 20)
 			_text("AI와 대전", AI_BUTTON.get_center().x, 654, 31, INK)
-			_box(MATCH_BUTTON, Color("34514c"), 20)
-			var muted := Color("b6c9c3")
-			var lock := MATCH_BUTTON.get_center() + Vector2(-76, 1)
-			draw_arc(lock + Vector2(0,-5), 9, PI, TAU, 18, muted, 4, true)
-			_box(Rect2(lock - Vector2(13,5), Vector2(26,21)), muted, 4)
-			draw_circle(lock + Vector2(0,5), 3, INK)
-			_text("매칭 대전", MATCH_BUTTON.get_center().x + 19, 654, 30, muted)
+			_box(MATCH_BUTTON, MINT, 20)
+			_text("매칭 대전", MATCH_BUTTON.get_center().x, 654, 31, INK)
 		else:
 			_box(REMATCH,GOLD,22)
-			_text("다시 대결",432,655,33,INK)
+			_text("메인 화면" if menu.shared else "다시 대결",432,655,33,INK)
 		return
 	if phase == Phase.MOVING:
 		_text("돌이 움직이는 중",432,1082,32,GOLD)
@@ -434,20 +481,20 @@ func _draw_toss() -> void:
 	draw_circle(Vector2.ZERO, 83, GOLD, true, -1, true)
 	draw_circle(Vector2.ZERO, 73, Color("b7762e"), false, 4, true)
 	draw_arc(Vector2.ZERO, 78, PI, 1.65 * PI, 32, Color("fff3ad"), 5, true)
-	_text("AI" if face < 0 else "나", 0, 21, 60, INK)
+	_text(_opponent() if face < 0 else "나", 0, 21, 60, INK)
 	draw_set_transform(Vector2.ZERO)
 	var title := "동전을 던지는 중"
 	if landed:
-		title = "AI 선공  ·  나는 백돌" if bot_first else "내가 선공  ·  나는 흑돌"
+		title = _opponent() + " 선공  ·  나는 백돌" if bot_first else "내가 선공  ·  나는 흑돌"
 	_box(Rect2(169, 686, 526, 89), INK, 28)
 	_text(title, center.x, 744, 37, GOLD if landed else CREAM)
-	_text("앞면은 나   ·   뒷면은 AI",432,1060,30,CREAM)
+	_text("앞면은 나   ·   뒷면은 " + _opponent(),432,1060,30,CREAM)
 	_text("선공은 흑돌, 후공은 백돌",432,1110,25,MINT)
 
 func _draw_turn_timer() -> void:
 	var fraction := clampf(time_left / TURN_SECONDS, 0.0, 1.0)
 	var color := Color("ff907a") if time_left <= 5.0 else GOLD
-	var label := "AI 차례" if bot_turn else "내 차례"
+	var label := _opponent() + " 차례" if bot_turn else "내 차례"
 	_text(label,143,1059,32,CREAM)
 	_text("%d초" % ceili(time_left),730,1059,34,color)
 	var track := Rect2(80,1087,704,26)
@@ -455,3 +502,164 @@ func _draw_turn_timer() -> void:
 	var width := track.size.x * fraction
 	if width > 0.0:
 		_box(Rect2(track.position,Vector2(width,track.size.y)),color,mini(13,int(width * 0.5)))
+
+var seat := 0
+var deadline := 0.0
+var retry_at := 0
+var moving_turn := 0
+var connected := false
+var waiting_since := 0
+
+func _opponent() -> String:
+	return "상대" if menu.shared or phase == Phase.READY else "AI"
+
+func _join() -> void:
+	phase = Phase.WAIT
+	menu.shared = true
+	waiting_since = Time.get_ticks_msec()
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.alkInbox=[]")
+		_command("join")
+	else:
+		outcome = "웹사이트에서 로그인 후 이용해 주세요."
+
+func _command(kind: String, extra := {}) -> void:
+	if not OS.has_feature("web"):
+		return
+	extra.kind = kind
+	extra.turn = turn
+	JavaScriptBridge.eval("window.parent.alkCommand?.(window, window.alkInbox, %s)" % JSON.stringify(extra))
+
+func _leave() -> void:
+	if menu.shared:
+		_command("leave")
+	_notify_site("abandon")
+
+func _request_pause() -> void:
+	if menu.shared:
+		_command("pause")
+
+func _request_resume() -> void:
+	if menu.shared:
+		_command("resume")
+
+func _poll_match() -> void:
+	if phase == Phase.RESULT or not OS.has_feature("web"):
+		return
+	var raw = JavaScriptBridge.eval("window.alkInbox.length ? JSON.stringify(window.alkInbox.splice(0)) : ''")
+	if raw:
+		for msg in JSON.parse_string(raw):
+			connected = true
+			if msg.kind == "state":
+				_receive(msg)
+			elif msg.kind == "error":
+				_pause_state(false, false)
+				menu.trigger.hide()
+				_cancel_aim()
+				stones.clear()
+				ripples.clear()
+				phase = Phase.WAIT
+				outcome = msg.message
+				_notify_site("abandon")
+	if not connected and Time.get_ticks_msec() - waiting_since > 10000:
+		_command("leave")
+		outcome = "매칭 서버에 연결할 수 없습니다."
+		connected = true
+
+func _pause_state(paused: bool, mine: bool) -> void:
+	if paused:
+		_cancel_aim()
+	menu.title.text = "일시정지" if mine else "상대가 일시정지했어요"
+	menu.resume.disabled = not mine
+	menu.resume.text = "게임 재개" if mine else "상대의 재개를 기다리는 중"
+	menu.shade.visible = paused
+	menu.trigger.visible = not paused
+	get_tree().paused = paused
+
+# Store the board in seat zero's orientation, preserving the same indices for both players.
+func _orient(pos: Vector2) -> Vector2:
+	return pos if seat == 0 else BOARD.get_center() * 2.0 - pos
+
+func _load_board(board: Array) -> void:
+	stones.clear()
+	if board.is_empty():
+		_arrange()
+		if seat == 1:
+			for s in stones:
+				s.pos = _orient(s.pos)
+				s.is_bot = not s.is_bot
+		return
+	for i in range(0, board.size(), 3):
+		stones.append(Stone.new(_orient(Vector2(board[i],board[i+1])), int(board[i+2]) != seat))
+
+func _online_turn() -> void:
+	bot_turn = bot_first != (turn % 2 == 0)
+	phase = Phase.BOT if bot_turn else Phase.HUMAN
+	time_left = maxf(0.0, (deadline - Time.get_ticks_msec()) / 1000.0)
+
+func _finish_move() -> void:
+	if bot_turn or get_tree().paused:
+		return
+	var board := []
+	for s in stones:
+		var pos := _orient(s.pos)
+		board.append_array([pos.x,pos.y,1-seat if s.is_bot else seat])
+	_command("finish", {"board":board,"end":_count(true)==0 or _count(false)==0})
+
+func _invalid_match() -> void:
+	_leave()
+	_pause_state(false, false)
+	menu.trigger.hide()
+	_cancel_aim()
+	stones.clear()
+	ripples.clear()
+	phase = Phase.WAIT
+	outcome = "대전 정보가 일치하지 않습니다."
+
+func _receive(msg: Dictionary) -> void:
+	seat = int(msg.side)
+	deadline = Time.get_ticks_msec() + float(msg.ms)
+	if phase == Phase.WAIT:
+		_start(int(msg.first) != seat)
+	_pause_state(msg.paused, msg.mine)
+	if msg.phase == "end" or int(msg.turn) != turn:
+		_cancel_aim()
+		turn = int(msg.turn)
+		if msg.board.size() % 3 != 0:
+			_invalid_match()
+			return
+		if msg.phase == "end":
+			stones.clear()
+			if not msg.board.is_empty():
+				_load_board(msg.board)
+			turn -= 1
+			if _count(true) > 0 and _count(false) > 0:
+				phase = Phase.RESULT
+				outcome = "대전 종료"
+				menu.trigger.hide()
+				_notify_site("result")
+			else:
+				_end_turn()
+			queue_redraw()
+			return
+		_load_board(msg.board)
+		_online_turn()
+	if msg.phase == "move":
+		if phase == Phase.TOSS:
+			_load_board(msg.board)
+			_online_turn()
+		if moving_turn != turn:
+			_cancel_aim()
+			moving_turn = turn
+			var index := int(msg.shot[0])
+			if index < 0 or index >= stones.size() or stones[index].is_bot != bot_turn:
+				_invalid_match()
+				return
+			stones[index].vel = Vector2(msg.shot[1],msg.shot[2]).limit_length(MAX_SPEED) * (-1 if bot_turn else 1)
+			accumulator = 0
+			phase = Phase.MOVING
+		elif phase == Phase.SYNC and not msg.paused:
+			_finish_move()
+	elif phase == Phase.SYNC and not msg.paused:
+		_online_turn()
+	queue_redraw()

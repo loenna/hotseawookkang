@@ -2,6 +2,73 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /alkQueue/waiting {
+      allow get: if request.auth != null;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid','id','at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.id.matches('[A-Za-z0-9]{20}')
+        && request.resource.data.at == request.time
+        && (!exists(/databases/$(database)/documents/alkQueue/waiting)
+          || resource.data.at + duration.value(30,'s') <= request.time
+          || (resource.data.uid == request.auth.uid && resource.data.id == request.resource.data.id))
+        && getAfter(/databases/$(database)/documents/alkRooms/$(request.resource.data.id)).data.a == request.auth.uid;
+      allow delete: if request.auth != null && (request.auth.uid == resource.data.uid
+        || getAfter(/databases/$(database)/documents/alkRooms/$(resource.data.id)).data.b == request.auth.uid);
+    }
+
+    match /alkRooms/{id} {
+      function member() {
+        return request.auth != null && request.auth.uid in [resource.data.a,resource.data.b];
+      }
+      function changed(fields) {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+      }
+      function joinRoom() {
+        let d = request.resource.data;
+        return resource.data.b == '' && request.auth.uid != resource.data.a
+          && d.b == request.auth.uid && d.first in [0,1] && d.rev == 1
+          && d.at == request.time && d.hbB == request.time
+          && changed(['b','first','rev','at','hbB'])
+          && get(/databases/$(database)/documents/alkQueue/waiting).data.id == id
+          && !existsAfter(/databases/$(database)/documents/alkQueue/waiting);
+      }
+      function heartbeat() {
+        return (request.auth.uid == resource.data.a && changed(['hbA']) && request.resource.data.hbA == request.time)
+          || (request.auth.uid == resource.data.b && changed(['hbB']) && request.resource.data.hbB == request.time);
+      }
+      function play() {
+        let r = resource.data;
+        let d = request.resource.data;
+        let uid = request.auth.uid;
+        let active = uid == ([r.a,r.b][(r.first+r.turn-1)%2]);
+        return r.b != '' && r.phase != 'end' && d.rev == r.rev + 1 && d.at == request.time
+          && ((r.pause == uid && d.pause == '' && changed(['pause','at','rev']))
+          || (r.pause == '' && (
+            (d.pause == uid && d.ms is number && d.ms >= 0 && d.ms <= r.ms && changed(['pause','ms','at','rev']))
+            || (active && r.phase == 'aim' && d.phase == 'move' && d.ms == 0
+              && changed(['phase','shot','ms','at','rev']) && d.shot is list && d.shot.size() == 3
+              && d.shot[0] is int && d.shot[0] >= 0 && d.shot[0] < 26
+              && d.shot[1] is number && d.shot[2] is number
+              && d.shot[1] * d.shot[1] + d.shot[2] * d.shot[2] <= 1716102)
+            || (d.turn == r.turn + 1 && d.ms == 30000 && (
+              (r.phase == 'aim' && request.time >= r.at + duration.value(int(r.ms),'ms')
+                && changed(['turn','ms','at','rev']))
+              || (active && r.phase == 'move' && d.phase in ['aim','end']
+                && changed(['board','turn','phase','shot','ms','at','rev'])
+                && d.shot == [] && d.board is list && d.board.size() <= 78 && d.board.size()%3 == 0)
+            ))
+          )));
+      }
+      allow get: if request.auth != null && (resource == null || member());
+      allow delete: if member();
+      allow create: if request.auth != null && request.resource.data == {
+        'a':request.auth.uid,'b':'','first':0,'rev':0,'turn':1,'phase':'aim','pause':'',
+        'ms':32250,'at':request.time,'hbA':request.time,'hbB':request.time,'board':[],'shot':[]
+      } && getAfter(/databases/$(database)/documents/alkQueue/waiting).data.id == id;
+      allow update: if request.auth != null && (joinRoom() || (member() && (heartbeat() || play())));
+    }
+
     match /players/{playerId} {
       allow read: if true;
       allow create: if request.auth != null

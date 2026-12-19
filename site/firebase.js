@@ -153,6 +153,7 @@ if (!firebaseConfigured) {
 	const app = initializeApp(firebaseConfig);
 	const auth = getAuth(app);
 	const db = getFirestore(app);
+	installAlkkagi(db, auth);
 	const googleProvider = new GoogleAuthProvider();
 	googleProvider.setCustomParameters({ prompt: "select_account" });
 	let currentUser = null;
@@ -650,4 +651,156 @@ if (!firebaseConfigured) {
 		if (event.data?.type === "watermelon-result") void saveScore(event.data, "watermelon");
 		if (event.data?.type === "dodge-result") void saveScore(event.data, "dodge");
 	});
+}
+
+// A single atomic rendezvous pairs two users. Game frames never receive account IDs.
+function installAlkkagi(db, auth) {
+	const slot = doc(db, "alkQueue", "waiting");
+	let current;
+	const valid = s => s === current && auth.currentUser?.uid === s.uid;
+	const send = (s, data) => {
+		if (current === s) s.inbox.push(data);
+	};
+	function stop(message) {
+		const s = current;
+		if (!s) return;
+		current = null;
+		clearInterval(s.timer);
+		s.off?.();
+		if (message) s.inbox.push({kind:"error", message});
+		if (s.room && s.state?.phase !== "end") cleanup(s);
+	}
+	async function cleanup(s) {
+		try {
+			await runTransaction(db, async tx => {
+				const room = (await tx.get(s.room)).data();
+				if (!room) return;
+				if (!room.b) {
+					const ticket = (await tx.get(slot)).data();
+					if (ticket?.id === s.room.id) tx.delete(slot);
+				}
+				tx.delete(s.room);
+			});
+		} catch { /* Abandoned tickets expire and peers detect loss of heartbeat. */ }
+	}
+	function fail(s, e) {
+		if (current !== s) return;
+		console.warn("Alkkagi", e);
+		stop(e.code === "permission-denied" ? "매칭 권한을 확인해 주세요." : "연결이 끊겼습니다. 다시 시도해 주세요.");
+	}
+	async function join(s) {
+		const own = doc(collection(db, "alkRooms"));
+		const result = await runTransaction(db, async tx => {
+			const ticket = (await tx.get(slot)).data();
+			if (!valid(s)) return;
+			if (ticket && Date.now() - ticket.at.toMillis() < 30000) {
+				if (ticket.uid === s.uid) throw Error("duplicate");
+				const room = doc(db, "alkRooms", ticket.id);
+				tx.delete(slot);
+				tx.update(room, {b:s.uid, first:crypto.getRandomValues(new Uint8Array(1))[0]%2,
+					at:serverTimestamp(), hbB:serverTimestamp(), rev:1});
+				return {room, side:1};
+			}
+			tx.set(slot, {id:own.id, uid:s.uid, at:serverTimestamp()});
+			tx.set(own, {a:s.uid,b:"",first:0,rev:0,turn:1,phase:"aim",pause:"",
+				ms:32250,at:serverTimestamp(),hbA:serverTimestamp(),hbB:serverTimestamp(),board:[],shot:[]});
+			return {room:own,side:0};
+		});
+		if (!result) return;
+		Object.assign(s,result);
+		if (!valid(s)) return cleanup(s);
+		s.off = onSnapshot(s.room,{includeMetadataChanges:true}, snap => {
+			if (!valid(s) || snap.metadata.hasPendingWrites || snap.metadata.fromCache) return;
+			const r = snap.data();
+			if (!r) return stop("상대가 대전을 나갔습니다.");
+			s.last = Date.now();
+			s.state = r;
+			if (!r.b || r.rev === s.rev) return;
+			if (!r.board.every((n,i)=>Number.isFinite(n) && (i%3===2 ? n===0 || n===1 : Math.abs(n)<2000)))
+				return stop("올바르지 않은 대전 정보입니다.");
+			s.rev = r.rev;
+			if (r.phase==="end") {
+				s.off();
+				clearInterval(s.timer);
+				if (!s.side) setTimeout(()=>cleanup(s),60000);
+			}
+			send(s,{kind:"state",side:s.side,first:r.first,turn:r.turn,phase:r.phase,
+				paused:!!r.pause,mine:r.pause===s.uid,shot:r.shot,board:r.board,
+				ms:r.ms-(r.pause ? 0 : Math.max(0,Date.now()-r.at.toMillis()))});
+			if (r.phase==="end") current=null;
+		}, e => fail(s,e));
+		s.last = Date.now();
+		s.timer = setInterval(() => {
+			if (!valid(s)) return stop("로그인이 필요합니다.");
+			const r = s.state;
+			if (Date.now()-s.last > 45000 || (r?.b && Date.now()-r[s.side?"hbA":"hbB"].toMillis()>45000))
+				return stop("대전 연결이 끊겼습니다.");
+			runTransaction(db,async tx => {
+				const now = (await tx.get(s.room)).data();
+				if (!valid(s) || !now) return;
+				if (!now.b) {
+					const ticket = (await tx.get(slot)).data();
+					if (ticket?.id !== s.room.id) return stop("매칭 대기가 만료되었습니다.");
+					tx.update(slot,{at:serverTimestamp()});
+				}
+				tx.update(s.room,{[s.side?"hbB":"hbA"]:serverTimestamp()});
+			}).catch(e=>fail(s,e));
+		},12000);
+	}
+	async function change(s,cmd) {
+		await runTransaction(db,async tx=>{
+			const r = (await tx.get(s.room)).data();
+			if (!valid(s) || !r?.b || r.phase==="end") return;
+			if (r.turn!==cmd.turn && cmd.kind!=="pause") return;
+			const active = (r.first+r.turn-1)%2 === s.side;
+			const left = Math.max(0,r.ms-Math.max(0,Date.now()-r.at.toMillis()));
+			const patch = {rev:r.rev+1,at:serverTimestamp()};
+			switch(cmd.kind) {
+				case "pause":
+					if (r.pause) return;
+					Object.assign(patch,{pause:s.uid,ms:left});
+					break;
+				case "resume":
+					if (r.pause!==s.uid) return;
+					patch.pause="";
+					break;
+				case "shot":
+					if (!active || r.phase!=="aim" || r.pause || !left) return;
+					Object.assign(patch,{phase:"move",shot:cmd.shot,ms:0});
+					break;
+				case "finish":
+					if (r.pause || r.phase!=="move" || !active) return;
+					Object.assign(patch,{board:cmd.board,turn:r.turn+1,phase:cmd.end?"end":"aim",shot:[],ms:30000});
+					break;
+				case "timeout":
+					if (r.pause || r.phase!=="aim" || left>0) return;
+					Object.assign(patch,{turn:r.turn+1,ms:30000});
+					break;
+				default: return;
+			}
+			tx.update(s.room,patch);
+		});
+	}
+	window.alkCommand = (source,inbox,cmd) => {
+		if (source!==gameFrame.contentWindow || gameFrame.dataset.game!=="alkkagi") return;
+		if (cmd.kind==="join") {
+			stop();
+			const uid = auth.currentUser?.uid;
+			if (!uid) return inbox.push({kind:"error",message:"상단에서 로그인한 뒤 이용해 주세요."});
+			const s = current = {uid,inbox};
+			inbox.push({kind:"waiting"});
+			join(s).catch(async e=>{
+				// Another transaction may have filled the slot before rule evaluation.
+				if (e.code !== "permission-denied") throw e;
+				if (valid(s)) await join(s);
+			}).catch(e=>e.message==="duplicate" && current===s ? stop("이미 매칭 중인 계정입니다.") : fail(s,e));
+		} else if (current?.inbox===inbox) {
+			const s = current;
+			if (cmd.kind==="leave") stop();
+			else if (s.state?.b) change(s,cmd).catch(e=>fail(s,e));
+		}
+	};
+	window.addEventListener("maesaekkang:game-selected",()=>stop());
+	window.addEventListener("pagehide",()=>stop());
+	onAuthStateChanged(auth,user=>{if(current && current.uid!==user?.uid) stop("로그인이 필요합니다.");});
 }

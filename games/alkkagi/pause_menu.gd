@@ -1,6 +1,14 @@
 extends CanvasLayer
 
+signal tick
 signal suspended
+var shared := false
+var title := Label.new()
+
+func _process(_delta: float) -> void:
+	if shared:
+		tick.emit()
+
 signal continued
 signal abandoned
 
@@ -73,7 +81,6 @@ func setup(font: Font, anchor: float, offset: Vector2, neon := false) -> void:
 	panel.add_child(stack)
 	stack.custom_minimum_size.x = 368
 	stack.add_theme_constant_override("separation", 16)
-	var title := Label.new()
 	title.text = "일시정지"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", face)
@@ -113,12 +120,18 @@ func covers(event: InputEvent) -> bool:
 	return false
 
 func _pause() -> void:
+	if shared:
+		suspended.emit()
+		return
 	trigger.hide()
 	shade.show()
 	get_tree().paused = true
 	suspended.emit()
 
 func _resume() -> void:
+	if shared:
+		continued.emit()
+		return
 	shade.hide()
 	trigger.show()
 	get_tree().paused = false
