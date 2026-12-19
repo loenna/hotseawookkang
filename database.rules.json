@@ -1,0 +1,79 @@
+{
+  "rules": {
+    "alkV1": {
+      "waiting": {
+        ".read": "auth != null",
+        ".write": "auth != null && ((!data.exists() && newData.isString() && root.child('alkV1/rooms').child(newData.val()).child('a').val() == auth.uid && !root.child('alkV1/rooms').child(newData.val()).hasChild('b')) || (!newData.exists() && (!data.exists() || !root.child('alkV1/rooms').child(data.val()).exists() || root.child('alkV1/rooms').child(data.val()).hasChild('b') || root.child('alkV1/rooms').child(data.val()).child('a').val() == auth.uid)))"
+      },
+      "rooms": {
+        "$id": {
+          ".read": "auth != null && (!data.exists() || data.child('a').val() == auth.uid || data.child('b').val() == auth.uid || (!data.hasChild('b') && root.child('alkV1/waiting').val() == $id))",
+          ".write": "auth != null && ((!data.exists() && newData.child('a').val() == auth.uid && !newData.hasChild('b') && !newData.hasChild('game')) || (data.exists() && !data.hasChild('b') && root.child('alkV1/waiting').val() == $id && newData.child('a').val() == data.child('a').val() && newData.child('b').val() == auth.uid && data.child('a').val() != auth.uid && newData.hasChild('game')) || (!newData.exists() && (data.child('a').val() == auth.uid || data.child('b').val() == auth.uid)))",
+          ".validate": "newData.hasChild('a') && (newData.hasChild('b') == newData.hasChild('game'))",
+          "a": {
+            ".validate": "newData.isString()"
+          },
+          "b": {
+            ".validate": "newData.isString()"
+          },
+          "pick": {
+            ".write": "auth != null && data.parent().child('game').child('active').val() == auth.uid && data.parent().child('game').child('pause').val() == '' && data.parent().child('game').child('phase').val() == 'aim' && newData.child('rev').val() == data.parent().child('game').child('rev').val()",
+            ".validate": "data.parent().hasChild('b') && newData.hasChildren(['index','rev']) && newData.child('index').isNumber() && newData.child('index').val() % 1 == 0 && newData.child('index').val() >= -1 && newData.child('index').val() < 26",
+            "index": {
+              ".validate": true
+            },
+            "rev": {
+              ".validate": true
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "game": {
+            ".write": "auth != null && (auth.uid == data.parent().child('a').val() || auth.uid == data.parent().child('b').val()) && data.exists() && newData.exists() && data.child('phase').val() != 'end' && newData.child('first').val() == data.child('first').val() && newData.child('rev').val() == data.child('rev').val() + 1 && ((newData.child('turn').val() == data.child('turn').val() && newData.child('active').val() == data.child('active').val() && newData.child('phase').val() == data.child('phase').val() && newData.child('board').val() == data.child('board').val() && newData.child('shot/0').val() == data.child('shot/0').val() && newData.child('shot/1').val() == data.child('shot/1').val() && newData.child('shot/2').val() == data.child('shot/2').val() && ((data.child('pause').val() == '' && newData.child('pause').val() == auth.uid && newData.child('ms').val() <= data.child('ms').val() && newData.child('ms').val() >= 0 && newData.child('ms').val() >= data.child('ms').val() - (now - data.child('at').val()) - 2000 && (data.child('phase').val() == 'move' || newData.child('ms').val() <= data.child('ms').val() - (now - data.child('at').val()) + 2000)) || (data.child('pause').val() == auth.uid && newData.child('pause').val() == '' && newData.child('ms').val() == data.child('ms').val()))) || (data.child('pause').val() == '' && newData.child('pause').val() == '' && ((data.child('active').val() == auth.uid && data.child('phase').val() == 'aim' && newData.child('phase').val() == 'move' && newData.child('turn').val() == data.child('turn').val() && newData.child('active').val() == data.child('active').val() && newData.child('board').val() == data.child('board').val() && newData.child('ms').val() == 0 && newData.hasChild('shot') && now - data.child('at').val() <= data.child('ms').val() + 1500) || (newData.child('turn').val() == data.child('turn').val() + 1 && newData.child('ms').val() == 30000 && newData.child('active').val() != data.child('active').val() && (newData.child('active').val() == data.parent().child('a').val() || newData.child('active').val() == data.parent().child('b').val()) && !newData.hasChild('shot') && ((data.child('phase').val() == 'aim' && newData.child('phase').val() == 'aim' && now - data.child('at').val() >= data.child('ms').val() && newData.child('board').val() == data.child('board').val()) || (data.child('active').val() == auth.uid && data.child('phase').val() == 'move' && (newData.child('phase').val() == 'aim' || newData.child('phase').val() == 'end')))))))",
+            ".validate": "newData.hasChildren(['active','phase','turn','first','rev','pause','ms','at']) && newData.child('at').val() == now && (data.exists() || (newData.child('rev').val() == 1 && newData.child('turn').val() == 1 && newData.child('phase').val() == 'aim' && newData.child('ms').val() == 32250 && newData.child('pause').val() == '' && !newData.hasChild('shot') && !newData.hasChild('board') && ((newData.child('first').val() == 0 && newData.child('active').val() == newData.parent().child('a').val()) || (newData.child('first').val() == 1 && newData.child('active').val() == newData.parent().child('b').val()))))",
+            "active": {
+              ".validate": true
+            },
+            "phase": {
+              ".validate": true
+            },
+            "turn": {
+              ".validate": true
+            },
+            "first": {
+              ".validate": true
+            },
+            "rev": {
+              ".validate": true
+            },
+            "pause": {
+              ".validate": true
+            },
+            "ms": {
+              ".validate": true
+            },
+            "at": {
+              ".validate": true
+            },
+            "shot": {
+              ".validate": "newData.hasChildren(['0','1','2']) && newData.child('0').val() >= 0 && newData.child('0').val() < 26 && newData.child('0').val() % 1 == 0 && newData.child('1').val() * newData.child('1').val() + newData.child('2').val() * newData.child('2').val() <= 1716102",
+              "$i": {
+                ".validate": "$i.matches(/^[012]$/) && newData.isNumber()"
+              }
+            },
+            "board": {
+              ".validate": "newData.isString() && newData.val().length <= 2400 && newData.val().matches(/^\\[[0-9.,eE+\\-]*\\]$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    }
+  }
+}

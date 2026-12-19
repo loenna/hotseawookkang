@@ -153,7 +153,19 @@ if (!firebaseConfigured) {
 	const app = initializeApp(firebaseConfig);
 	const auth = getAuth(app);
 	const db = getFirestore(app);
-	installAlkkagi(db, auth);
+	if (new URLSearchParams(location.search).get("alk") === "rtdb") {
+		// Keep test traffic out of the production Firestore queue, even on load failure.
+		const unavailable = (source,inbox,cmd) => {
+			if (source===gameFrame.contentWindow && cmd.kind==="join")
+				inbox.push({kind:"error",message:"RTDB 연결을 확인한 뒤 다시 시도해 주세요."});
+		};
+		window.alkCommand = unavailable;
+		const url = firebaseConfig.databaseURL || `https://${firebaseConfig.projectId}-default-rtdb.asia-southeast1.firebasedatabase.app`;
+		import("./alkkagi-rtdb.js").then(module=>module.installRealtime(app,auth,onAuthStateChanged,gameFrame,url))
+			.catch(error=>console.warn("RTDB",error));
+	} else {
+		installAlkkagi(db, auth);
+	}
 	const googleProvider = new GoogleAuthProvider();
 	googleProvider.setCustomParameters({ prompt: "select_account" });
 	let currentUser = null;

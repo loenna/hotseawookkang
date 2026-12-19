@@ -294,6 +294,9 @@
         gamePlayer.classList.remove("stick-layout");
         gamePlayer.hidden = false;
         playerTitle.textContent = button.dataset.title;
+        if (button.dataset.game === "alkkagi" && new URLSearchParams(location.search).get("alk") === "rtdb") {
+          playerTitle.textContent += " · RTDB 테스트";
+        }
         gamePlayer.dataset.game = button.dataset.game;
         gameFrame.dataset.game = button.dataset.game;
         document.querySelector("#activeRankTitle").textContent = "미니 게임 랭킹";
