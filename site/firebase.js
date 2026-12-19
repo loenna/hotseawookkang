@@ -748,6 +748,9 @@ function installAlkkagi(db, auth) {
 		},12000);
 	}
 	async function change(s,cmd) {
+		// Firestore rejects arrays created in the game iframe. Copy both payloads into this realm.
+		if (cmd.kind==="shot") cmd = {...cmd, shot:Array.from(cmd.shot)};
+		if (cmd.kind==="finish") cmd = {...cmd, board:Array.from(cmd.board)};
 		await runTransaction(db,async tx=>{
 			const r = (await tx.get(s.room)).data();
 			if (!valid(s) || !r?.b || r.phase==="end") return;
