@@ -15,7 +15,9 @@ const MAX_SPEED := 1310.0
 const DRAG := 790.0
 const AI_BUTTON := Rect2(188, 604, 235, 78)
 const MATCH_BUTTON := Rect2(441, 604, 235, 78)
-const REMATCH := Rect2(252, 604, 360, 78)
+const WAIT_BUTTON := Rect2(252, 604, 360, 78)
+const RETRY_BUTTON := AI_BUTTON
+const HOME_BUTTON := MATCH_BUTTON
 const GOLD := Color("ffd06d")
 const MINT := Color("86efc7")
 const CREAM := Color("fff6db")
@@ -37,6 +39,7 @@ enum Phase { READY, TOSS, HUMAN, BOT, MOVING, RESULT, WAIT, SYNC }
 var phase := Phase.READY
 var stones: Array[Stone] = []
 var selected: Stone
+var opponent_pick := -1
 var pointer := -1
 var origin := Vector2.ZERO
 var pull := Vector2.ZERO
@@ -58,6 +61,61 @@ var styles := {}
 var stone_views: Array[Node2D] = []
 var last_draw_tick := -1
 
+const COIN_FLIP := preload("res://audio/coin_flip.wav")
+const COIN_LAND := preload("res://audio/coin_land.wav")
+const CLICK := preload("res://audio/click.wav")
+const PLACE := preload("res://audio/place.wav")
+const WIN := preload("res://audio/win.wav")
+const LOSE := preload("res://audio/lose.wav")
+const AUDIO_SETTINGS := "user://alkkagi_audio.cfg"
+var effects_enabled := true
+var effects_button: Button
+var impact := AudioStreamPlayer.new()
+var cue := AudioStreamPlayer.new()
+var drop_sound := AudioStreamPlayer.new()
+var drop_delay := 0.0
+var impact_speed := 0.0
+var impact_delay := 0.0
+
+func _setup_audio() -> void:
+	add_child(impact)
+	add_child(cue)
+	add_child(drop_sound)
+	drop_sound.stream = preload("res://audio/drop.wav")
+	drop_sound.max_polyphony = 2
+	drop_sound.volume_db = -3.0
+	impact.stream = CLICK
+	impact.max_polyphony = 2
+	var config := ConfigFile.new()
+	if config.load(AUDIO_SETTINGS) == OK:
+		effects_enabled = config.get_value("audio", "effects", true)
+	effects_button = menu.add_sound("Effect ON" if effects_enabled else "Effect OFF", _toggle_effects)
+
+func _toggle_effects() -> void:
+	effects_enabled = not effects_enabled
+	effects_button.text = "Effect ON" if effects_enabled else "Effect OFF"
+	if not effects_enabled:
+		impact.stop()
+		cue.stop()
+		drop_sound.stop()
+	var config := ConfigFile.new()
+	config.set_value("audio", "effects", effects_enabled)
+	config.save(AUDIO_SETTINGS)
+
+func _play_cue(sound: AudioStream) -> void:
+	if effects_enabled:
+		cue.stream = sound
+		cue.play()
+
+func _play_impact() -> void:
+	if effects_enabled and impact_delay <= 0.0 and impact_speed > 35.0:
+		var strength := sqrt(clampf(impact_speed / MAX_SPEED, 0.0, 1.0))
+		impact.volume_db = lerpf(-17.0, -2.0, strength)
+		impact.pitch_scale = lerpf(0.9, 1.08, strength)
+		impact.play()
+		impact_delay = 0.045
+	impact_speed = 0.0
+
 func _ready() -> void:
 	var background := Node2D.new()
 	background.z_index = -2
@@ -72,6 +130,7 @@ func _ready() -> void:
 		stone_views.append(view)
 	add_child(menu)
 	menu.setup(FONT, 0.5, Vector2(-63, 46))
+	_setup_audio()
 	menu.suspended.connect(_cancel_aim)
 	menu.abandoned.connect(_leave)
 	menu.suspended.connect(_request_pause)
@@ -96,12 +155,19 @@ func _arrange() -> void:
 			stones.append(Stone.new(_grid(i * 2 + 1, 2 if is_bot else 10), is_bot))
 
 func _start(first := false) -> void:
+	cue.stop()
+	drop_sound.stop()
+	drop_delay = 0.0
+	impact.stop()
+	impact_delay = 0.0
+	impact_speed = 0.0
 	stones.clear()
 	ripples.clear()
 	bot_first = first if menu.shared else randi_range(0, 1) == 1
 	bot_turn = bot_first
 	toss_time = 0.0
 	phase = Phase.TOSS
+	_play_cue(COIN_FLIP)
 	selected = null
 	pointer = -1
 	pull = Vector2.ZERO
@@ -114,6 +180,8 @@ func _start(first := false) -> void:
 
 func _cancel_aim() -> void:
 	if phase == Phase.HUMAN:
+		if menu.shared and selected != null:
+			_command("pick", {"index":-1})
 		pointer = -1
 		selected = null
 		pull = Vector2.ZERO
@@ -137,17 +205,25 @@ func _input(e: InputEvent) -> void:
 	if (touch or click) and e.pressed:
 		if menu.covers(e) or pointer != -1:
 			return
-		if phase == Phase.WAIT or (phase == Phase.RESULT and menu.shared):
-			if REMATCH.has_point(e.position):
+		if phase == Phase.RESULT:
+			if HOME_BUTTON.has_point(e.position):
+				get_tree().reload_current_scene()
+			elif RETRY_BUTTON.has_point(e.position):
+				if menu.shared:
+					_join()
+				else:
+					_start()
+			return
+		if phase == Phase.WAIT:
+			if WAIT_BUTTON.has_point(e.position):
 				_leave()
 				get_tree().reload_current_scene()
 			return
 		if phase == Phase.READY and MATCH_BUTTON.has_point(e.position):
 			_join()
 			return
-		if phase == Phase.READY or phase == Phase.RESULT:
-			var action := AI_BUTTON if phase == Phase.READY else REMATCH
-			if action.has_point(e.position):
+		if phase == Phase.READY:
+			if AI_BUTTON.has_point(e.position):
 				_start()
 			return
 		if phase != Phase.HUMAN:
@@ -159,6 +235,8 @@ func _input(e: InputEvent) -> void:
 				nearest = distance
 				selected = s
 		if selected != null:
+			if menu.shared:
+				_command("pick", {"index":stones.find(selected)})
 			pointer = id
 			origin = e.position
 			aim_phase = 0.0
@@ -185,6 +263,7 @@ func _direction() -> Vector2:
 	return pull.normalized().rotated(sin(aim_phase) * _spread())
 
 func _fire() -> void:
+	impact_delay = 0.0
 	var velocity := _direction() * MAX_SPEED * _power()
 	if menu.shared:
 		if Time.get_ticks_msec() >= deadline:
@@ -256,8 +335,11 @@ func _process(delta: float) -> void:
 			queue_redraw()
 		return
 	if phase == Phase.TOSS:
+		if toss_time < TOSS_DURATION and toss_time + delta >= TOSS_DURATION:
+			_play_cue(COIN_LAND)
 		toss_time += delta
 		if toss_time >= TOSS_DURATION + TOSS_HOLD:
+			_play_cue(PLACE)
 			if menu.shared:
 				_load_board([])
 				_online_turn()
@@ -311,6 +393,8 @@ func _process(delta: float) -> void:
 	if phase in [Phase.HUMAN, Phase.BOT] and selected != null:
 		_advance_aim(delta)
 	elif phase == Phase.MOVING:
+		drop_delay = maxf(0.0, drop_delay - delta)
+		impact_delay = maxf(0.0, impact_delay - delta)
 		accumulator += minf(delta, 0.1)
 		while accumulator >= STEP:
 			accumulator -= STEP
@@ -321,6 +405,7 @@ func _process(delta: float) -> void:
 				else:
 					_end_turn()
 				break
+		_play_impact()
 		_sync_pieces()
 	queue_redraw()
 
@@ -332,6 +417,9 @@ func _step() -> bool:
 			s.vel = s.vel.move_toward(Vector2.ZERO, DRAG * STEP)
 		if not BOARD.has_point(s.pos):
 			ripples.append({"p":s.pos,"life":0.32,"white":_is_white(s.is_bot)})
+			if effects_enabled and drop_delay <= 0.0:
+				drop_sound.play()
+				drop_delay = 0.065
 			stones.remove_at(i)
 	# Equal mass, with a small energy loss along the contact normal.
 	var moving := false
@@ -349,6 +437,7 @@ func _step() -> bool:
 			b.pos += shift
 			var approach := (a.vel - b.vel).dot(normal)
 			if approach > 0:
+				impact_speed = maxf(impact_speed, approach)
 				var impulse := normal * approach * 0.93
 				a.vel -= impulse
 				b.vel += impulse
@@ -364,6 +453,8 @@ func _end_turn() -> void:
 		phase = Phase.RESULT
 		outcome = "무승부" if mine == theirs else ("승리!" if theirs == 0 else "패배")
 		menu.trigger.hide()
+		if mine != theirs:
+			_play_cue(WIN if theirs == 0 else LOSE)
 		_notify_site("result")
 		return
 	turn += 1
@@ -482,6 +573,10 @@ func _draw() -> void:
 		draw_circle(ring.p,25+35*(1-f),Color(LIGHT if ring.white else DARK,f),false,5,true)
 	if selected:
 		_guide()
+	elif phase == Phase.BOT and menu.shared and time_left > 0.0 and opponent_pick >= 0 and opponent_pick < stones.size():
+		var picked := stones[opponent_pick]
+		if picked.is_bot:
+			draw_circle(picked.pos, 31, RED, false, 5, true)
 	if phase == Phase.TOSS:
 		_draw_toss()
 		return
@@ -489,7 +584,7 @@ func _draw() -> void:
 		_box(Rect2(158,427,548,280),INK,32)
 		_text("매칭 대기 중" if outcome.is_empty() else "매칭 안내",432,510,48,CREAM)
 		_text("상대를 찾고 있어요" + ".".repeat(1 + int(Time.get_ticks_msec()/450.0)%3) if outcome.is_empty() else outcome,432,563,23,MINT)
-		_box(REMATCH,GOLD,22)
+		_box(WAIT_BUTTON,GOLD,22)
 		_text("매칭 취소" if outcome.is_empty() else "돌아가기",432,655,33,INK)
 		return
 	if phase == Phase.SYNC:
@@ -513,8 +608,10 @@ func _draw() -> void:
 			_text("공사중", 0, 8, 23, CREAM)
 			draw_set_transform(Vector2.ZERO)
 		else:
-			_box(REMATCH,GOLD,22)
-			_text("메인 화면" if menu.shared else "다시 대결",432,655,33,INK)
+			_box(RETRY_BUTTON, GOLD, 20)
+			_text("다시 매칭" if menu.shared else "다시하기", RETRY_BUTTON.get_center().x, 654, 31, INK)
+			_box(HOME_BUTTON, MINT, 20)
+			_text("시작 화면", HOME_BUTTON.get_center().x, 654, 31, INK)
 		return
 	if phase == Phase.MOVING:
 		_text("돌이 움직이는 중",432,1082,32,GOLD)
@@ -573,6 +670,18 @@ func _opponent() -> String:
 	return "상대" if menu.shared or phase == Phase.READY else "AI"
 
 func _join() -> void:
+	cue.stop()
+	drop_sound.stop()
+	impact.stop()
+	stones.clear()
+	ripples.clear()
+	_sync_pieces()
+	turn = 1
+	moving_turn = 0
+	awaiting_shot = false
+	connected = false
+	retry_at = 0
+	outcome = ""
 	queue_redraw()
 	phase = Phase.WAIT
 	menu.shared = true
@@ -612,6 +721,9 @@ func _poll_match() -> void:
 			connected = true
 			if msg.kind == "state":
 				_receive(msg)
+			elif msg.kind == "pick" and int(msg.turn) == turn:
+				opponent_pick = int(msg.index)
+				queue_redraw()
 			elif msg.kind == "error":
 				_pause_state(false, false)
 				menu.trigger.hide()
@@ -687,6 +799,7 @@ func _receive(msg: Dictionary) -> void:
 func _apply_state(msg: Dictionary) -> void:
 	if int(msg.turn) < turn:
 		return
+	opponent_pick = -1
 	seat = int(msg.side)
 	deadline = Time.get_ticks_msec() + float(msg.ms)
 	if phase == Phase.WAIT:
@@ -727,11 +840,13 @@ func _apply_state(msg: Dictionary) -> void:
 	if msg.phase == "move":
 		awaiting_shot = false
 		if phase == Phase.TOSS:
+			_play_cue(PLACE)
 			_load_board(msg.board)
 			_online_turn()
 		if moving_turn != turn:
 			_cancel_aim()
 			moving_turn = turn
+			impact_delay = 0.0
 			var index := int(msg.shot[0])
 			if index < 0 or index >= stones.size() or stones[index].is_bot != bot_turn:
 				_invalid_match()

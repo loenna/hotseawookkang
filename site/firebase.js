@@ -720,7 +720,14 @@ function installAlkkagi(db, auth) {
 			if (!r) return stop("상대가 대전을 나갔습니다.");
 			s.last = Date.now();
 			s.state = r;
-			if (!r.b || r.rev === s.rev) return;
+			if (!r.b) return;
+			const opponentAiming = r.phase==="aim" && !r.pause && (r.first+r.turn-1)%2!==s.side;
+			const pick = opponentAiming && r.pick?.rev===r.rev ? r.pick.index : -1;
+			if (r.rev === s.rev) {
+				if (pick !== s.pick) send(s,{kind:"pick",turn:r.turn,index:pick});
+				s.pick = pick;
+				return;
+			}
 			if (!r.board.every((n,i)=>Number.isFinite(n) && (i%3===2 ? n===0 || n===1 : Math.abs(n)<2000)))
 				return stop("올바르지 않은 대전 정보입니다.");
 			s.rev = r.rev;
@@ -730,6 +737,8 @@ function installAlkkagi(db, auth) {
 				if (!s.side) setTimeout(()=>cleanup(s),60000);
 			}
 			deliverState(s,r);
+			s.pick = pick;
+			if (pick >= 0) send(s,{kind:"pick",turn:r.turn,index:pick});
 			if (r.phase==="end") current=null;
 		}, e => fail(s,e));
 		s.last = Date.now();
@@ -807,7 +816,14 @@ function installAlkkagi(db, auth) {
 		} else if (current?.inbox===inbox) {
 			const s = current;
 			if (cmd.kind==="leave") stop();
-			else if (s.state?.b) change(s,cmd).catch(e=>fail(s,e));
+			else if (cmd.kind==="pick") {
+				const r = s.state;
+				if (!r?.b || r.phase!=="aim" || r.pause || r.turn!==cmd.turn || (r.first+r.turn-1)%2!==s.side) return;
+				// A cosmetic update must not reset the clock or disconnect a match on a late write.
+				updateDoc(s.room,{pick:{rev:r.rev,index:cmd.index}}).catch(e=>{
+					if (e.code!=="permission-denied") console.warn("Alkkagi selection",e);
+				});
+			} else if (s.state?.b) change(s,cmd).catch(e=>fail(s,e));
 		}
 	};
 	window.addEventListener("maesaekkang:game-selected",()=>stop());

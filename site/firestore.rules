@@ -37,6 +37,18 @@ service cloud.firestore {
         return (request.auth.uid == resource.data.a && changed(['hbA']) && request.resource.data.hbA == request.time)
           || (request.auth.uid == resource.data.b && changed(['hbB']) && request.resource.data.hbB == request.time);
       }
+      function selectStone() {
+        let r = resource.data;
+        let pick = request.resource.data.get('pick', {});
+        let side = (r.first+r.turn-1)%2;
+        return changed(['pick']) && r.b != '' && r.phase == 'aim' && r.pause == ''
+          && request.auth.uid == [r.a,r.b][side]
+          && pick is map && pick.keys().hasOnly(['rev','index']) && pick.rev == r.rev
+          && pick.index is int && (pick.index == -1 || (pick.index >= 0 && pick.index < 26
+            && (r.board.size() == 0
+              ? (side == 0 ? pick.index >= 13 : pick.index < 13)
+              : (pick.index*3+2 < r.board.size() && r.board[pick.index*3+2] == side))));
+      }
       function play() {
         let r = resource.data;
         let d = request.resource.data;
@@ -66,7 +78,7 @@ service cloud.firestore {
         'a':request.auth.uid,'b':'','first':0,'rev':0,'turn':1,'phase':'aim','pause':'',
         'ms':32250,'at':request.time,'hbA':request.time,'hbB':request.time,'board':[],'shot':[]
       } && getAfter(/databases/$(database)/documents/alkQueue/waiting).data.id == id;
-      allow update: if request.auth != null && (joinRoom() || (member() && (heartbeat() || play())));
+      allow update: if request.auth != null && (joinRoom() || (member() && (heartbeat() || play() || selectStone())));
     }
 
     match /players/{playerId} {
