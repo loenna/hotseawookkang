@@ -70,6 +70,7 @@ const LOSE := preload("res://audio/lose.wav")
 const AUDIO_SETTINGS := "user://alkkagi_audio.cfg"
 var effects_enabled := true
 var effects_button: Button
+var pickup := AudioStreamPlayer.new()
 var impact := AudioStreamPlayer.new()
 var cue := AudioStreamPlayer.new()
 var drop_sound := AudioStreamPlayer.new()
@@ -78,6 +79,8 @@ var impact_speed := 0.0
 var impact_delay := 0.0
 
 func _setup_audio() -> void:
+	add_child(pickup)
+	pickup.stream = preload("res://audio/pick.wav")
 	add_child(impact)
 	add_child(cue)
 	add_child(drop_sound)
@@ -95,12 +98,17 @@ func _toggle_effects() -> void:
 	effects_enabled = not effects_enabled
 	effects_button.text = "Effect ON" if effects_enabled else "Effect OFF"
 	if not effects_enabled:
+		pickup.stop()
 		impact.stop()
 		cue.stop()
 		drop_sound.stop()
 	var config := ConfigFile.new()
 	config.set_value("audio", "effects", effects_enabled)
 	config.save(AUDIO_SETTINGS)
+
+func _play_pickup() -> void:
+	if effects_enabled:
+		pickup.play()
 
 func _play_cue(sound: AudioStream) -> void:
 	if effects_enabled:
@@ -235,6 +243,7 @@ func _input(e: InputEvent) -> void:
 				nearest = distance
 				selected = s
 		if selected != null:
+			_play_pickup()
 			if menu.shared:
 				_command("pick", {"index":stones.find(selected)})
 			pointer = id
@@ -324,6 +333,7 @@ func _plan_bot() -> void:
 	bot_pull = target.rotated(deg_to_rad(randf_range(-4.5, 4.5))) * MAX_PULL * strength
 	aim_phase = 0.0
 	phase = Phase.BOT
+	_play_pickup()
 
 func _process(delta: float) -> void:
 	if phase == Phase.READY or (phase in [Phase.RESULT, Phase.SYNC] and ripples.is_empty()):
@@ -573,10 +583,8 @@ func _draw() -> void:
 		draw_circle(ring.p,25+35*(1-f),Color(LIGHT if ring.white else DARK,f),false,5,true)
 	if selected:
 		_guide()
-	elif phase == Phase.BOT and menu.shared and time_left > 0.0 and opponent_pick >= 0 and opponent_pick < stones.size():
-		var picked := stones[opponent_pick]
-		if picked.is_bot:
-			draw_circle(picked.pos, 31, RED, false, 5, true)
+	elif _opponent_pick_visible():
+		draw_circle(stones[opponent_pick].pos, 31, RED, false, 5, true)
 	if phase == Phase.TOSS:
 		_draw_toss()
 		return
@@ -601,12 +609,12 @@ func _draw() -> void:
 			_text("AI와 대전", AI_BUTTON.get_center().x, 654, 31, INK)
 			_box(MATCH_BUTTON, MINT, 20)
 			_text("매칭 대전", MATCH_BUTTON.get_center().x, 654, 31, INK)
-			draw_set_transform(MATCH_BUTTON.position + Vector2(194, -4), deg_to_rad(-9))
-			_box(Rect2(-53, -18, 106, 42), Color("081f1d66"), 12)
-			_box(Rect2(-53, -21, 106, 42), CREAM, 12)
-			_box(Rect2(-50, -18, 100, 36), Color("bd3925"), 10)
-			_text("공사중", 0, 8, 23, CREAM)
-			draw_set_transform(Vector2.ZERO)
+			#draw_set_transform(MATCH_BUTTON.position + Vector2(194, -4), deg_to_rad(-9))
+			#_box(Rect2(-53, -18, 106, 42), Color("081f1d66"), 12)
+			#_box(Rect2(-53, -21, 106, 42), CREAM, 12)
+			#_box(Rect2(-50, -18, 100, 36), Color("bd3925"), 10)
+			#_text("공사중", 0, 8, 23, CREAM)
+			#draw_set_transform(Vector2.ZERO)
 		else:
 			_box(RETRY_BUTTON, GOLD, 20)
 			_text("다시 매칭" if menu.shared else "다시하기", RETRY_BUTTON.get_center().x, 654, 31, INK)
@@ -722,8 +730,7 @@ func _poll_match() -> void:
 			if msg.kind == "state":
 				_receive(msg)
 			elif msg.kind == "pick" and int(msg.turn) == turn:
-				opponent_pick = int(msg.index)
-				queue_redraw()
+				_set_opponent_pick(int(msg.index))
 			elif msg.kind == "error":
 				_pause_state(false, false)
 				menu.trigger.hide()
@@ -767,10 +774,26 @@ func _load_board(board: Array) -> void:
 	for i in range(0, board.size(), 3):
 		stones.append(Stone.new(_orient(Vector2(board[i],board[i+1])), int(board[i+2]) != seat))
 
+func _opponent_pick_visible() -> bool:
+	return menu.shared and phase == Phase.BOT and time_left > 0.0 and not get_tree().paused \
+		and opponent_pick >= 0 and opponent_pick < stones.size() and stones[opponent_pick].is_bot
+
+func _set_opponent_pick(index: int) -> void:
+	if index == opponent_pick:
+		return
+	opponent_pick = index
+	if _opponent_pick_visible():
+		_play_pickup()
+	queue_redraw()
+
 func _online_turn() -> void:
+	var was_toss := phase == Phase.TOSS
 	bot_turn = bot_first != (turn % 2 == 0)
 	phase = Phase.BOT if bot_turn else Phase.HUMAN
 	time_left = maxf(0.0, (deadline - Time.get_ticks_msec()) / 1000.0)
+	# The other player can finish the coin animation before this client.
+	if was_toss and _opponent_pick_visible():
+		_play_pickup()
 
 func _finish_move() -> void:
 	if bot_turn or awaiting_shot or get_tree().paused:

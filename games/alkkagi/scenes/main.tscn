@@ -1,4 +1,6 @@
-[gd_scene format=3]
-[ext_resource type="Script" path="res://scripts/game.gd" id="1"]
-[node name="Alkkagi" type="Node2D"]
+[gd_scene format=3 uid="uid://cm6ijti4o4sf7"]
+
+[ext_resource type="Script" uid="uid://dwcsdj7v7gs0w" path="res://scripts/game.gd" id="1"]
+
+[node name="Alkkagi" type="Node2D" unique_id=848611654]
 script = ExtResource("1")
