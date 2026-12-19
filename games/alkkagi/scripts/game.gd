@@ -54,7 +54,22 @@ var outcome := ""
 var ripples: Array[Dictionary] = []
 var menu := preload("res://pause_menu.gd").new()
 
+var styles := {}
+var stone_views: Array[Node2D] = []
+var last_draw_tick := -1
+
 func _ready() -> void:
+	var background := Node2D.new()
+	background.z_index = -2
+	background.draw.connect(_board.bind(background))
+	add_child(background)
+	for i in 26:
+		var view := Node2D.new()
+		view.z_index = -1
+		view.hide()
+		view.draw.connect(_draw_piece.bind(view))
+		add_child(view)
+		stone_views.append(view)
 	add_child(menu)
 	menu.setup(FONT, 0.5, Vector2(-63, 46))
 	menu.suspended.connect(_cancel_aim)
@@ -93,6 +108,7 @@ func _start(first := false) -> void:
 	turn = 1
 	time_left = TURN_SECONDS
 	outcome = ""
+	_sync_pieces()
 	menu.trigger.show()
 	_notify_site("start")
 
@@ -171,10 +187,14 @@ func _direction() -> Vector2:
 func _fire() -> void:
 	var velocity := _direction() * MAX_SPEED * _power()
 	if menu.shared:
+		if Time.get_ticks_msec() >= deadline:
+			_cancel_aim()
+			return
+		# Play immediately. Only publish the settled board after the shot is accepted.
+		velocity = velocity.limit_length(MAX_SPEED)
+		moving_turn = turn
+		awaiting_shot = true
 		_command("shot", {"shot":[stones.find(selected),velocity.x,velocity.y]})
-		_cancel_aim()
-		phase = Phase.SYNC
-		return
 	selected.vel = velocity
 	phase = Phase.MOVING
 	accumulator = 0
@@ -227,6 +247,14 @@ func _plan_bot() -> void:
 	phase = Phase.BOT
 
 func _process(delta: float) -> void:
+	if phase == Phase.READY or (phase in [Phase.RESULT, Phase.SYNC] and ripples.is_empty()):
+		return
+	if phase == Phase.WAIT:
+		var tick := int(Time.get_ticks_msec() / 450.0)
+		if tick != last_draw_tick:
+			last_draw_tick = tick
+			queue_redraw()
+		return
 	if phase == Phase.TOSS:
 		toss_time += delta
 		if toss_time >= TOSS_DURATION + TOSS_HOLD:
@@ -236,6 +264,7 @@ func _process(delta: float) -> void:
 			else:
 				_arrange()
 				_begin_turn()
+			_sync_pieces()
 		queue_redraw()
 		return
 	for i in range(ripples.size() - 1, -1, -1):
@@ -292,35 +321,39 @@ func _process(delta: float) -> void:
 				else:
 					_end_turn()
 				break
+		_sync_pieces()
 	queue_redraw()
 
 func _step() -> bool:
-	for i in range(stones.size() - 1, -1, -1):
+	for i: int in range(stones.size() - 1, -1, -1):
 		var s := stones[i]
-		s.pos += s.vel * STEP
-		s.vel = s.vel.move_toward(Vector2.ZERO, DRAG * STEP)
+		if s.vel != Vector2.ZERO:
+			s.pos += s.vel * STEP
+			s.vel = s.vel.move_toward(Vector2.ZERO, DRAG * STEP)
 		if not BOARD.has_point(s.pos):
 			ripples.append({"p":s.pos,"life":0.32,"white":_is_white(s.is_bot)})
 			stones.remove_at(i)
 	# Equal mass, with a small energy loss along the contact normal.
 	var moving := false
-	for i in stones.size():
+	for i: int in stones.size():
 		var a := stones[i]
-		for j in range(i + 1, stones.size()):
+		var pos := a.pos
+		for j: int in range(i + 1, stones.size()):
 			var b := stones[j]
-			var diff := b.pos - a.pos
+			var diff := b.pos - pos
 			if diff.length_squared() >= 4 * R * R:
 				continue
 			var normal := diff.normalized() if diff.length_squared() > 0 else Vector2.RIGHT
 			var shift := normal * (R - diff.length() * 0.5)
-			a.pos -= shift
+			pos -= shift
 			b.pos += shift
 			var approach := (a.vel - b.vel).dot(normal)
 			if approach > 0:
 				var impulse := normal * approach * 0.93
 				a.vel -= impulse
 				b.vel += impulse
-		if a.vel != Vector2.ZERO or not BOARD.has_point(a.pos):
+		a.pos = pos
+		if a.vel != Vector2.ZERO or not BOARD.has_point(pos):
 			moving = true
 	return moving
 
@@ -344,38 +377,60 @@ func _begin_turn() -> void:
 	else:
 		phase = Phase.HUMAN
 
-func _box(rect: Rect2, color: Color, radius: int) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(radius)
-	draw_style_box(style, rect)
+func _box(rect: Rect2, color: Color, radius: int, target: CanvasItem = self) -> void:
+	var key := (color.to_rgba32() << 8) | radius
+	if not styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = color
+		style.set_corner_radius_all(radius)
+		styles[key] = style
+	target.draw_style_box(styles[key], rect)
 
 func _text(value: String, x: float, y: float, size: int, color: Color) -> void:
 	draw_string(FONT, Vector2(x-320, y), value, HORIZONTAL_ALIGNMENT_CENTER, 640, size, color)
 
-func _stone(p: Vector2, white: bool, r := R) -> void:
-	draw_circle(p + Vector2(2, 5), r+1, Color("50290b50"), true, -1, true)
-	draw_circle(p, r, Color("bca784") if white else Color("090f16"), true, -1, true)
-	draw_circle(p - Vector2(0, 2), r-1, Color("eaddc6") if white else DARK, true, -1, true)
-	draw_circle(p - Vector2(2, 4), r*0.83, LIGHT if white else Color("29333b"), true, -1, true)
-	draw_arc(p, r*0.72, 3.67, 4.92, 16, Color.WHITE if white else Color("607079"), 3, true)
-	draw_circle(p - Vector2(r*0.38,r*0.4), r*0.13, Color("ffffff88"), true, -1, true)
+func _stone(p: Vector2, white: bool, r := R, target: CanvasItem = self) -> void:
+	target.draw_circle(p + Vector2(2, 5), r+1, Color("50290b50"), true, -1, true)
+	target.draw_circle(p, r, Color("bca784") if white else Color("090f16"), true, -1, true)
+	target.draw_circle(p - Vector2(0, 2), r-1, Color("eaddc6") if white else DARK, true, -1, true)
+	target.draw_circle(p - Vector2(2, 4), r*0.83, LIGHT if white else Color("29333b"), true, -1, true)
+	target.draw_arc(p, r*0.72, 3.67, 4.92, 16, Color.WHITE if white else Color("607079"), 3, true)
+	target.draw_circle(p - Vector2(r*0.38,r*0.4), r*0.13, Color("ffffff88"), true, -1, true)
 
-func _board() -> void:
-	_box(BOARD.grow(10), Color("633f28"), 15)
-	_box(BOARD.grow(7), Color("ffdc90"), 12)
-	_box(BOARD, Color("eeb569"), 7)
+func _draw_piece(view: Node2D) -> void:
+	_stone(Vector2.ZERO, view.get_meta("white", false), R, view)
+
+# CanvasItems keep their draw commands until the stone changes color.
+func _sync_pieces() -> void:
+	for i in stone_views.size():
+		var view := stone_views[i]
+		if i >= stones.size():
+			view.hide()
+			continue
+		var stone := stones[i]
+		var white := _is_white(stone.is_bot)
+		if not view.has_meta("white") or view.get_meta("white") != white:
+			view.set_meta("white", white)
+			view.queue_redraw()
+		view.position = stone.pos
+		view.show()
+
+func _board(target: Node2D) -> void:
+	target.draw_rect(Rect2(0,0,864,1182),INK)
+	_box(BOARD.grow(10), Color("633f28"), 15, target)
+	_box(BOARD.grow(7), Color("ffdc90"), 12, target)
+	_box(BOARD, Color("eeb569"), 7, target)
 	for i in 36:
 		var x := BOARD.position.x + (i + 0.5) * BOARD.size.x / 36.0
 		var line := PackedVector2Array()
 		for j in 37:
 			line.append(Vector2(x + sin(j * 0.32 + i) * 3, BOARD.position.y + j * BOARD.size.y / 36.0))
-		draw_polyline(line, Color("a35e2517"), 2, true)
+		target.draw_polyline(line, Color("a35e2517"), 2, true)
 	for i in 13:
-		draw_line(_grid(i,0),_grid(i,12),Color("77451cb0"),1.6,true)
-		draw_line(_grid(0,i),_grid(12,i),Color("77451cb0"),1.6,true)
+		target.draw_line(_grid(i,0),_grid(i,12),Color("77451cb0"),1.6,true)
+		target.draw_line(_grid(0,i),_grid(12,i),Color("77451cb0"),1.6,true)
 	for p in [_grid(3,3),_grid(9,3),_grid(6,6),_grid(3,9),_grid(9,9)]:
-		draw_circle(p,5,Color("724320"),true,-1,true)
+		target.draw_circle(p,5,Color("724320"),true,-1,true)
 
 func _guide() -> void:
 	var p := selected.pos
@@ -419,12 +474,9 @@ func _draw_players() -> void:
 			_text(name_text,x+111,86,30,CREAM)
 
 func _draw() -> void:
-	draw_rect(Rect2(0,0,864,1182),INK)
 	if phase not in [Phase.READY, Phase.WAIT]:
 		_draw_players()
-	_board()
-	for s in stones:
-		_stone(s.pos,_is_white(s.is_bot))
+
 	for ring in ripples:
 		var f: float = ring.life / 0.32
 		draw_circle(ring.p,25+35*(1-f),Color(LIGHT if ring.white else DARK,f),false,5,true)
@@ -513,6 +565,7 @@ var seat := 0
 var deadline := 0.0
 var retry_at := 0
 var moving_turn := 0
+var awaiting_shot := false
 var connected := false
 var waiting_since := 0
 
@@ -520,6 +573,7 @@ func _opponent() -> String:
 	return "상대" if menu.shared or phase == Phase.READY else "AI"
 
 func _join() -> void:
+	queue_redraw()
 	phase = Phase.WAIT
 	menu.shared = true
 	waiting_since = Time.get_ticks_msec()
@@ -565,11 +619,14 @@ func _poll_match() -> void:
 				stones.clear()
 				ripples.clear()
 				phase = Phase.WAIT
+				_sync_pieces()
+				queue_redraw()
 				outcome = msg.message
 				_notify_site("abandon")
 	if not connected and Time.get_ticks_msec() - waiting_since > 10000:
 		_command("leave")
 		outcome = "매칭 서버에 연결할 수 없습니다."
+		queue_redraw()
 		connected = true
 
 func _pause_state(paused: bool, mine: bool) -> void:
@@ -604,7 +661,7 @@ func _online_turn() -> void:
 	time_left = maxf(0.0, (deadline - Time.get_ticks_msec()) / 1000.0)
 
 func _finish_move() -> void:
-	if bot_turn or get_tree().paused:
+	if bot_turn or awaiting_shot or get_tree().paused:
 		return
 	var board := []
 	for s in stones:
@@ -623,12 +680,29 @@ func _invalid_match() -> void:
 	outcome = "대전 정보가 일치하지 않습니다."
 
 func _receive(msg: Dictionary) -> void:
+	_apply_state(msg)
+	_sync_pieces()
+	queue_redraw()
+
+func _apply_state(msg: Dictionary) -> void:
+	if int(msg.turn) < turn:
+		return
 	seat = int(msg.side)
 	deadline = Time.get_ticks_msec() + float(msg.ms)
 	if phase == Phase.WAIT:
 		_start(int(msg.first) != seat)
 	_pause_state(msg.paused, msg.mine)
+	if awaiting_shot and msg.phase == "aim" and int(msg.turn) == turn:
+		# A concurrent pause or expired timer won the transaction. Undo local physics.
+		awaiting_shot = false
+		moving_turn = 0
+		ripples.clear()
+		_load_board(msg.board)
+		_online_turn()
 	if msg.phase == "end" or int(msg.turn) != turn:
+		if awaiting_shot:
+			ripples.clear()
+		awaiting_shot = false
 		_cancel_aim()
 		turn = int(msg.turn)
 		if msg.board.size() % 3 != 0:
@@ -651,6 +725,7 @@ func _receive(msg: Dictionary) -> void:
 		_load_board(msg.board)
 		_online_turn()
 	if msg.phase == "move":
+		awaiting_shot = false
 		if phase == Phase.TOSS:
 			_load_board(msg.board)
 			_online_turn()

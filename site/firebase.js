@@ -688,6 +688,11 @@ function installAlkkagi(db, auth) {
 		console.warn("Alkkagi", e);
 		stop(e.code === "permission-denied" ? "매칭 권한을 확인해 주세요." : "연결이 끊겼습니다. 다시 시도해 주세요.");
 	}
+	function deliverState(s,r) {
+		send(s,{kind:"state",side:s.side,first:r.first,turn:r.turn,phase:r.phase,
+			paused:!!r.pause,mine:r.pause===s.uid,shot:r.shot,board:r.board,
+			ms:r.ms-(r.pause ? 0 : Math.max(0,Date.now()-r.at.toMillis()))});
+	}
 	async function join(s) {
 		const own = doc(collection(db, "alkRooms"));
 		const result = await runTransaction(db, async tx => {
@@ -724,9 +729,7 @@ function installAlkkagi(db, auth) {
 				clearInterval(s.timer);
 				if (!s.side) setTimeout(()=>cleanup(s),60000);
 			}
-			send(s,{kind:"state",side:s.side,first:r.first,turn:r.turn,phase:r.phase,
-				paused:!!r.pause,mine:r.pause===s.uid,shot:r.shot,board:r.board,
-				ms:r.ms-(r.pause ? 0 : Math.max(0,Date.now()-r.at.toMillis()))});
+			deliverState(s,r);
 			if (r.phase==="end") current=null;
 		}, e => fail(s,e));
 		s.last = Date.now();
@@ -751,7 +754,7 @@ function installAlkkagi(db, auth) {
 		// Firestore rejects arrays created in the game iframe. Copy both payloads into this realm.
 		if (cmd.kind==="shot") cmd = {...cmd, shot:Array.from(cmd.shot)};
 		if (cmd.kind==="finish") cmd = {...cmd, board:Array.from(cmd.board)};
-		await runTransaction(db,async tx=>{
+		const committed = await runTransaction(db,async tx=>{
 			const r = (await tx.get(s.room)).data();
 			if (!valid(s) || !r?.b || r.phase==="end") return;
 			if (r.turn!==cmd.turn && cmd.kind!=="pause") return;
@@ -782,7 +785,11 @@ function installAlkkagi(db, auth) {
 				default: return;
 			}
 			tx.update(s.room,patch);
+			return true;
 		});
+		// A rejected shot may leave the room unchanged, so no snapshot will arrive.
+		if (!committed && cmd.kind==="shot" && valid(s) && s.state.turn===cmd.turn && s.state.phase==="aim")
+			deliverState(s,s.state);
 	}
 	window.alkCommand = (source,inbox,cmd) => {
 		if (source!==gameFrame.contentWindow || gameFrame.dataset.game!=="alkkagi") return;
