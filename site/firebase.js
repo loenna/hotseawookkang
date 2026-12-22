@@ -153,6 +153,23 @@ if (!firebaseConfigured) {
 	const app = initializeApp(firebaseConfig);
 	const auth = getAuth(app);
 	const db = getFirestore(app);
+	import("./calendar.js").then(({ connectCalendar }) => {
+		const events = collection(db, "calendarEvents");
+		connectCalendar({
+			user: () => auth.currentUser?.uid,
+			login: () => signInButton.click(),
+			watch(start, end, show, fail) {
+				// One range field keeps the query on a built-in Firestore index.
+				return onSnapshot(query(events, where("end", ">", start)), { includeMetadataChanges: true }, snapshot => {
+					show(snapshot.docs.filter(row => !row.metadata.hasPendingWrites)
+						.map(row => row.data()).filter(item => item.start < end));
+				}, fail);
+			},
+			save(item) {
+				return setDoc(doc(events), { ...item, authorUid: auth.currentUser.uid, createdAt: serverTimestamp() });
+			},
+		});
+	}).catch(error => console.warn("Calendar unavailable", error));
 	// Switch all clients together on rollback. Never split the queue by URL.
 	const useRealtime = true;
 	if (useRealtime) {

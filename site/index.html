@@ -229,7 +229,35 @@
     </section>
 
     <section class="panel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" hidden>
-      <div class="page-intro"><div class="eyebrow"><span class="eyebrow-dot"></span> CALENDAR</div><h1>일정</h1></div>
+      <div class="page-intro"><div class="eyebrow"><span class="eyebrow-dot"></span> CALENDAR</div><div class="calendar-heading"><h1>일정</h1>
+        <button type="button" class="button button-dark" id="calendarAdd">＋ 일정 추가</button>
+      </div><p>모든 방문자가 볼 수 있는 공개 일정입니다. 시간은 한국 시간 기준입니다.</p></div>
+      <p id="calendarStatus" role="status"></p>
+      <dialog class="event-dialog" id="eventEditor" aria-labelledby="eventHeading">
+        <form id="eventForm">
+          <div class="calendar-heading"><h2 id="eventHeading">일정 추가</h2><button type="button" data-close aria-label="닫기">×</button></div>
+          <label>제목<input name="title" placeholder="제목 추가" maxlength="80" required autofocus></label>
+          <label class="event-check"><input type="checkbox" name="allDay" checked> 종일</label>
+          <div class="event-range">
+            <label>시작일<input type="date" min="0001-01-01" max="9999-12-31" name="startDate" required></label>
+            <label>종료일<input type="date" min="0001-01-01" max="9999-12-31" name="endDate" required></label>
+          </div>
+          <div class="event-range" id="eventTimes" hidden>
+            <label>시작 시간<input type="time" name="startTime" value="09:00" required></label>
+            <label>종료 시간<input type="time" name="endTime" value="10:00" required></label>
+          </div>
+          <label>장소<input name="location" maxlength="120" placeholder="장소 추가 (선택)"></label>
+          <label>설명<textarea name="description" rows="3" maxlength="1000" placeholder="설명 추가 (선택)"></textarea></label>
+          <small>한국 시간 기준 · 저장하면 모든 방문자에게 공개됩니다. 개인정보는 입력하지 마세요.</small>
+          <div role="alert"></div>
+          <div class="event-actions"><button type="button" class="button" data-close>취소</button><button class="button button-dark" type="submit">저장</button></div>
+        </form>
+      </dialog>
+      <dialog class="event-dialog" id="eventViewer" aria-labelledby="dayHeading">
+        <div class="calendar-heading"><h2 id="dayHeading"></h2><button type="button" data-close aria-label="닫기">×</button></div>
+        <div id="dayEvents"></div>
+        <button class="button button-dark" type="button" id="dayAdd">＋ 일정 추가</button>
+      </dialog>
       <div class="calendar-card">
         <div class="calendar-toolbar">
           <div class="calendar-navigation">

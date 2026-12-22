@@ -1,0 +1,28 @@
+// Korean wall time, exclusive end (including all-day events).
+const zone = "+09:00";
+export const dayStart = key => Date.parse(key + "T00:00" + zone);
+export const dayMs = 86400000;
+
+function koreanTime(ms) {
+  return new Date(ms + 9 * 3600000).toISOString().slice(0, 16);
+}
+
+export function eventFields(fields) {
+  const title = fields.title.trim();
+  if (!title) throw new Error("제목을 입력해 주세요.");
+  const start = fields.allDay ? dayStart(fields.startDate) : Date.parse(fields.startDate + "T" + fields.startTime + zone);
+  const end = fields.allDay ? dayStart(fields.endDate) + dayMs : Date.parse(fields.endDate + "T" + fields.endTime + zone);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    throw new Error(fields.allDay ? "종료일은 시작일과 같거나 이후여야 합니다." : "종료 시간을 시작 시간보다 늦게 설정해 주세요.");
+  }
+  return { title, start, end, allDay: fields.allDay, location: fields.location.trim(), description: fields.description.trim() };
+}
+
+export function eventLabel(item, compact = false) {
+  const from = koreanTime(item.start);
+  const to = koreanTime(item.end - (item.allDay ? 1 : 0));
+  if (compact) return (item.allDay ? "" : from.slice(11) + " ") + item.title;
+  const same = from.slice(0, 10) === to.slice(0, 10);
+  if (item.allDay) return from.slice(0, 10) + (same ? "" : " ~ " + to.slice(0, 10)) + " · 종일";
+  return from.replace("T", " ") + " ~ " + (same ? to.slice(11) : to.replace("T", " ")) + " (한국 시간)";
+}

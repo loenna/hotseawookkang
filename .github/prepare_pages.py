@@ -55,6 +55,10 @@ replace(site / "firebase.js", '"./alkkagi-rtdb.js"',
         f'"./{url(site / "alkkagi-rtdb.js")}"')
 replace(site / "calendar.js", '"./calendar-dates.js"',
         f'"./{url(site / "calendar-dates.js")}"')
+replace(site / "calendar.js", '"./calendar-events.js"',
+        f'"./{url(site / "calendar-events.js")}"')
+replace(site / "firebase.js", '"./calendar.js"',
+        f'"./{url(site / "calendar.js")}"')
 replace(home, 'href="./calendar.css"', f'href="./{url(site / "calendar.css")}"')
 for script in ("firebase.js", "updates.js", "calendar.js"):
     replace(home, f'src="./{script}"', f'src="./{url(site / script)}"')
