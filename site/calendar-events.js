@@ -18,11 +18,20 @@ export function publicLink(value) {
   }
 }
 
+export function mapUrl(value) {
+  const href = publicLink(value?.trim());
+  if (!href) return "";
+  const url = new URL(href);
+  if (url.protocol !== "https:" || url.port || url.pathname === "/") return "";
+  return ["naver.me", "map.naver.com", "m.map.naver.com", "place.naver.com", "m.place.naver.com"]
+    .includes(url.hostname) ? href : "";
+}
+
 export function editorValues(item) {
   const from = koreanTime(item.start);
   const to = koreanTime(item.end - (item.allDay ? 1 : 0));
   return {
-    title: item.title, location: item.location, description: item.description, link: item.link || "",
+    title: item.title, location: item.location, mapLink: item.mapLink || "", description: item.description, link: item.link || "",
     startDate: from.slice(0, 10), endDate: to.slice(0, 10),
     startTime: item.allDay ? "09:00" : from.slice(11),
     endTime: item.allDay ? "10:00" : to.slice(11),
@@ -40,7 +49,9 @@ export function eventFields(fields) {
   const raw = fields.link?.trim();
   const link = publicLink(raw);
   if (raw && !link) throw new Error("http:// 또는 https://로 시작하는 올바른 공개 링크를 입력해 주세요.");
-  return { title, link, start, end, allDay: fields.allDay, location: fields.location.trim(), description: fields.description.trim() };
+  const mapLink = mapUrl(fields.mapLink);
+  if (fields.mapLink?.trim() && !mapLink) throw new Error("네이버 지도에서 복사한 https://naver.me/ 또는 네이버 지도 장소 링크를 입력해 주세요.");
+  return { title, link, mapLink, start, end, allDay: fields.allDay, location: fields.location.trim(), description: fields.description.trim() };
 }
 
 export function eventLabel(item, compact = false) {

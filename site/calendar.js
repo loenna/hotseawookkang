@@ -1,5 +1,5 @@
 import { monthStart, monthWeeks, dateKey } from "./calendar-dates.js";
-import { dayMs, dayStart, eventFields, eventLabel, editorValues, publicLink } from "./calendar-events.js";
+import { dayMs, dayStart, eventFields, eventLabel, editorValues, publicLink, mapUrl } from "./calendar-events.js";
 
 const panel = document.querySelector("#panel-calendar");
 const title = panel.querySelector("#calendarMonth");
@@ -22,23 +22,22 @@ export function connectCalendar(service) {
   refreshCalendar();
 }
 
-function mapUrl(place) {
-  const query = (place || "").trim();
-  if (!query || query === "." || query === "..") return "";
-  try {
-    return "https://map.naver.com/p/search/" + encodeURIComponent(query);
-  } catch {
-    return "";
-  }
-}
-
 const mapPreview = form.querySelector("#mapPreview");
+// The mobile app may copy the name and address together with the URL.
+fields.mapLink.addEventListener("paste", event => {
+  const text = event.clipboardData?.getData("text/plain") || "";
+  const href = text.split(/\s+/).map(mapUrl).find(Boolean);
+  if (!href) return;
+  event.preventDefault();
+  fields.mapLink.value = href;
+  syncMapPreview();
+});
 function syncMapPreview() {
-  mapPreview.disabled = !mapUrl(fields.location.value);
+  mapPreview.disabled = !mapUrl(fields.mapLink.value);
 }
-fields.location.addEventListener("input", syncMapPreview);
+fields.mapLink.addEventListener("input", syncMapPreview);
 mapPreview.onclick = () => {
-  const url = mapUrl(fields.location.value);
+  const url = mapUrl(fields.mapLink.value);
   if (url) window.open(url, "_blank", "noopener,noreferrer");
 };
 
@@ -175,15 +174,19 @@ function showDay(key, events) {
     const when = document.createElement("p");
     when.textContent = eventLabel(item);
     article.append(when);
-    const placeUrl = mapUrl(item.location);
+    const placeUrl = mapUrl(item.mapLink);
     if (placeUrl) {
       const map = document.createElement("a");
       map.className = "event-map";
       map.href = placeUrl;
       map.target = "_blank";
       map.rel = "noopener noreferrer";
-      map.textContent = item.location + " · 네이버 지도 ↗";
+      map.textContent = item.location ? item.location + " · 네이버 지도 ↗" : "네이버 지도에서 장소 보기 ↗";
       article.append(map);
+    } else if (item.location) {
+      const place = document.createElement("p");
+      place.textContent = "장소 · " + item.location;
+      article.append(place);
     }
     if (item.description) {
       const description = document.createElement("p");

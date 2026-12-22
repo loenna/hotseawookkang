@@ -5,12 +5,14 @@ service cloud.firestore {
     match /calendarEvents/{eventId} {
       function validEvent() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['title', 'start', 'end', 'allDay', 'location', 'description', 'authorUid', 'createdAt', 'link'])
+        return d.keys().hasOnly(['title', 'start', 'end', 'allDay', 'location', 'description', 'authorUid', 'createdAt', 'link', 'mapLink'])
           && d.authorUid == request.auth.uid
           && (!('link' in d) || (d.link is string && d.link.size() <= 2048
             && (d.link == '' || d.link.matches('https?://[^ ]+'))))
           && d.title is string && d.title.size() <= 80 && d.title.matches('.*[^ ].*')
           && d.location is string && d.location.size() <= 120
+          && (!('mapLink' in d) || (d.mapLink is string && d.mapLink.size() <= 2048
+            && (d.mapLink == '' || d.mapLink.matches('https://(naver[.]me|(m[.])?(map|place)[.]naver[.]com)/[^ ]+'))))
           && d.description is string && d.description.size() <= 1000
           && d.start is int && d.end is int && d.end > d.start
           && d.start >= -62135629200000 && d.end <= 253402268400000
