@@ -22,6 +22,26 @@ export function connectCalendar(service) {
   refreshCalendar();
 }
 
+function mapUrl(place) {
+  const query = (place || "").trim();
+  if (!query || query === "." || query === "..") return "";
+  try {
+    return "https://map.naver.com/p/search/" + encodeURIComponent(query);
+  } catch {
+    return "";
+  }
+}
+
+const mapPreview = form.querySelector("#mapPreview");
+function syncMapPreview() {
+  mapPreview.disabled = !mapUrl(fields.location.value);
+}
+fields.location.addEventListener("input", syncMapPreview);
+mapPreview.onclick = () => {
+  const url = mapUrl(fields.location.value);
+  if (url) window.open(url, "_blank", "noopener,noreferrer");
+};
+
 function openEditor(key, item = null) {
   if (submit.disabled) return;
   if (!store) {
@@ -38,6 +58,7 @@ function openEditor(key, item = null) {
     fields.startDate.value = fields.endDate.value = key;
   }
   syncTimes();
+  syncMapPreview();
   owner = store.user();
   message.textContent = owner ? "" : "일정을 저장하려면 구글 로그인이 필요합니다.";
   submit.textContent = owner ? "저장" : "로그인";
@@ -151,11 +172,23 @@ function showDay(key, events) {
     const heading = document.createElement("h3");
     heading.textContent = item.title;
     article.append(heading);
-    for (const value of [eventLabel(item), item.location && "장소 · " + item.location, item.description]) {
-      if (!value) continue;
-      const line = document.createElement("p");
-      line.textContent = value;
-      article.append(line);
+    const when = document.createElement("p");
+    when.textContent = eventLabel(item);
+    article.append(when);
+    const placeUrl = mapUrl(item.location);
+    if (placeUrl) {
+      const map = document.createElement("a");
+      map.className = "event-map";
+      map.href = placeUrl;
+      map.target = "_blank";
+      map.rel = "noopener noreferrer";
+      map.textContent = item.location + " · 네이버 지도 ↗";
+      article.append(map);
+    }
+    if (item.description) {
+      const description = document.createElement("p");
+      description.textContent = item.description;
+      article.append(description);
     }
     const href = publicLink(item.link);
     if (href) {

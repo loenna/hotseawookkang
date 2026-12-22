@@ -246,7 +246,13 @@
             <label>시작 시간<input type="time" name="startTime" value="09:00" required></label>
             <label>종료 시간<input type="time" name="endTime" value="10:00" required></label>
           </div>
-          <label>장소<input name="location" maxlength="120" placeholder="장소 추가 (선택)"></label>
+          <div class="event-place">
+            <label for="eventPlace">장소 (선택)</label>
+            <div>
+              <input id="eventPlace" name="location" maxlength="120" placeholder="장소명 또는 주소">
+              <button type="button" id="mapPreview" class="button" disabled>네이버 지도 ↗</button>
+            </div>
+          </div>
           <label>링크 (선택)<input type="url" name="link" maxlength="2048" placeholder="https://example.com" inputmode="url" autocapitalize="none" spellcheck="false"></label>
           <label>설명<textarea name="description" rows="3" maxlength="1000" placeholder="설명 추가 (선택)"></textarea></label>
           <small>한국 시간 기준 · 저장하면 모든 방문자에게 공개됩니다. 개인정보는 입력하지 마세요.</small>

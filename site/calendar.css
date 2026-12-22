@@ -139,3 +139,10 @@
 #dayEvents .button { background:var(--green-light); color:var(--deep); }
 #dayEvents .event-delete { color:#a43826; background:#fff0eb; }
 #dayEvents .button:disabled { opacity:.55; cursor:wait; }
+
+.event-place > div { display:flex; gap:7px; margin-top:5px; }
+.event-place .button { flex:none; background:#e4f6ec; color:#12633e; padding:0 11px; }
+.event-place .button:disabled { background:#f3f5f3; color:#68766d; cursor:default; }
+#dayEvents a.event-map { width:fit-content; padding:9px 12px; border-radius:9px; color:#12633e; background:#e4f6ec; text-decoration:none; font-weight:700; }
+#dayEvents a.event-map:hover, .event-place .button:enabled:hover { background:#d0efdd; }
+@media(max-width:380px) { .event-place > div { flex-direction:column; } }
