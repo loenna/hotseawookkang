@@ -53,7 +53,10 @@ replace(site / "firebase.js", '"./firebase-config.js"',
         f'"./{url(site / "firebase-config.js")}"')
 replace(site / "firebase.js", '"./alkkagi-rtdb.js"',
         f'"./{url(site / "alkkagi-rtdb.js")}"')
-for script in ("firebase.js", "updates.js"):
+replace(site / "calendar.js", '"./calendar-dates.js"',
+        f'"./{url(site / "calendar-dates.js")}"')
+replace(home, 'href="./calendar.css"', f'href="./{url(site / "calendar.css")}"')
+for script in ("firebase.js", "updates.js", "calendar.js"):
     replace(home, f'src="./{script}"', f'src="./{url(site / script)}"')
 bag = site / "images" / "shrimp-bag.png"
 replace(home, f'src="images/{bag.name}"', f'src="images/{url(bag)}"')

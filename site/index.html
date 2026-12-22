@@ -105,6 +105,7 @@
     @media(max-height:500px){.alk-chat [role=log]{height:36px}.game-player[data-game="alkkagi"].chat-active:not(.chat-folded){--frame-height:max(80px,100dvh - 225px)}}
 
   </style>
+  <link rel="stylesheet" href="./calendar.css">
 </head>
 <body>
   <header class="topbar shell">
@@ -116,6 +117,7 @@
       <button class="tab" id="tab-home" type="button" role="tab" aria-controls="panel-home" aria-selected="true" data-tab="home">홈</button>
       <button class="tab" id="tab-guestbook" type="button" role="tab" aria-controls="panel-guestbook" aria-selected="false" data-tab="guestbook">방명록</button>
       <button class="tab" id="tab-games" type="button" role="tab" aria-controls="panel-games" aria-selected="false" data-tab="games">미니게임</button>
+      <button class="tab" id="tab-calendar" type="button" role="tab" aria-controls="panel-calendar" aria-selected="false" data-tab="calendar">일정</button>
     </nav>
     <div class="top-account">
       <button class="button button-dark header-login" id="googleSignInButton" type="button">로그인</button>
@@ -226,6 +228,28 @@
       </section>
     </section>
 
+    <section class="panel" id="panel-calendar" role="tabpanel" aria-labelledby="tab-calendar" hidden>
+      <div class="page-intro"><div class="eyebrow"><span class="eyebrow-dot"></span> CALENDAR</div><h1>일정</h1></div>
+      <div class="calendar-card">
+        <div class="calendar-toolbar">
+          <div class="calendar-navigation">
+            <button type="button" aria-label="이전 달" data-month-step="-1">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <h2 id="calendarMonth" aria-live="polite" aria-atomic="true"></h2>
+            <button type="button" aria-label="다음 달" data-month-step="1">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+          <button type="button" class="calendar-now" data-month-step="0">오늘</button>
+        </div>
+        <table class="calendar-grid" aria-labelledby="calendarMonth">
+          <thead><tr><th scope="col">일</th><th scope="col">월</th><th scope="col">화</th><th scope="col">수</th><th scope="col">목</th><th scope="col">금</th><th scope="col">토</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
     <footer class="site-footer"><span><strong>매새깡.GG</strong> · 가볍게 즐기는 미니게임 라운지</span><span class="footer-mark">MADE FOR A QUICK BREAK</span></footer>
   </main>
 
@@ -315,7 +339,15 @@
       if (updateHistory && location.hash !== `#${selected}`) history.pushState(null, "", `#${selected}`);
     }
 
-    tabs.forEach((tab) => tab.addEventListener("click", () => activateTab(tab.dataset.tab)));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => activateTab(tab.dataset.tab));
+      tab.addEventListener("keydown", (event) => {
+        if (event.altKey || event.ctrlKey || event.metaKey || (event.key !== "ArrowLeft" && event.key !== "ArrowRight")) return;
+        event.preventDefault();
+        const step = event.key === "ArrowLeft" ? -1 : 1;
+        tabs[(index + step + tabs.length) % tabs.length].focus();
+      });
+    });
     document.querySelectorAll("[data-show-tab]").forEach((button) => button.addEventListener("click", () => activateTab(button.dataset.showTab)));
     window.addEventListener("popstate", () => {
       closeGame();
@@ -360,6 +392,7 @@
       <button type="button" class="button button-dark" id="updateNow">지금 업데이트</button>
     </div>
   </aside>
+  <script type="module" src="./calendar.js"></script>
   <script src="./updates.js"></script>
   <script type="module" src="./firebase.js"></script>
 </body>
