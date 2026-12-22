@@ -133,3 +133,9 @@
   .event-dialog input[type=date] { font-size:14px; padding-inline:3px; }
 }
 @media(max-width:365px) { .event-range { grid-template-columns: minmax(0,1fr); } }
+
+#dayEvents a { display:block; margin:10px 0; color:#23634b; font-size:14px; text-decoration:underline; text-underline-offset:3px; }
+#dayEvents .event-actions { margin-top:12px; }
+#dayEvents .button { background:var(--green-light); color:var(--deep); }
+#dayEvents .event-delete { color:#a43826; background:#fff0eb; }
+#dayEvents .button:disabled { opacity:.55; cursor:wait; }

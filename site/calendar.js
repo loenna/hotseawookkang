@@ -1,5 +1,5 @@
 import { monthStart, monthWeeks, dateKey } from "./calendar-dates.js";
-import { dayMs, dayStart, eventFields, eventLabel } from "./calendar-events.js";
+import { dayMs, dayStart, eventFields, eventLabel, editorValues, publicLink } from "./calendar-events.js";
 
 const panel = document.querySelector("#panel-calendar");
 const title = panel.querySelector("#calendarMonth");
@@ -14,20 +14,29 @@ const submit = form.querySelector("[type=submit]");
 let month = monthStart(new Date());
 let midnightTimer, store, unsubscribe, owner;
 let items = [];
+let editingId = null;
+let viewedDay;
 
 export function connectCalendar(service) {
   store = service;
   refreshCalendar();
 }
 
-function openEditor(key) {
+function openEditor(key, item = null) {
   if (submit.disabled) return;
   if (!store) {
     status.textContent = "로그인 서비스에 연결하지 못했습니다. 새로고침 후 다시 시도해 주세요.";
     return;
   }
   form.reset();
-  fields.startDate.value = fields.endDate.value = key;
+  editingId = item?.id || null;
+  editor.querySelector("h2").textContent = item ? "일정 수정" : "일정 추가";
+  if (item) {
+    fields.allDay.checked = item.allDay;
+    for (const [name, value] of Object.entries(editorValues(item))) fields[name].value = value;
+  } else {
+    fields.startDate.value = fields.endDate.value = key;
+  }
   syncTimes();
   owner = store.user();
   message.textContent = owner ? "" : "일정을 저장하려면 구글 로그인이 필요합니다.";
@@ -84,7 +93,7 @@ form.onsubmit = async event => {
   message.textContent = "저장 중입니다.";
   try {
     const key = fields.startDate.value;
-    await store.save(item);
+    await store.save(item, editingId);
     if (!editor.open) return;
     editor.close();
     month = monthStart(new Date(key + "T12:00"));
@@ -96,7 +105,44 @@ form.onsubmit = async event => {
   }
 };
 
+function addOwnerActions(article, item, key) {
+  const actions = document.createElement("div");
+  actions.className = "event-actions";
+  const edit = document.createElement("button");
+  const remove = document.createElement("button");
+  edit.type = remove.type = "button";
+  edit.className = "button";
+  remove.className = "button event-delete";
+  edit.textContent = "수정";
+  remove.textContent = "삭제";
+  edit.onclick = () => {
+    if (store.user() !== item.authorUid) return;
+    viewer.close();
+    openEditor(key, item);
+  };
+  remove.onclick = async () => {
+    if (store.user() !== item.authorUid) return;
+    if (!confirm("‘" + item.title + "’ 일정을 삭제하시겠습니까? 삭제하면 복구할 수 없습니다.")) return;
+    const error = viewer.querySelector("[role=alert]");
+    if (!navigator.onLine) {
+      error.textContent = "인터넷 연결을 확인한 뒤 삭제해 주세요.";
+      return;
+    }
+    edit.disabled = remove.disabled = true;
+    try {
+      await store.remove(item.id);
+    } catch {
+      error.textContent = "일정을 삭제하지 못했습니다. 연결 상태와 삭제 권한을 확인해 주세요.";
+      edit.disabled = remove.disabled = false;
+    }
+  };
+  actions.append(edit, remove);
+  article.append(actions);
+}
+
 function showDay(key, events) {
+  if (!viewer.open) viewer.querySelector("[role=alert]").textContent = "";
+  viewedDay = key;
   viewer.querySelector("h2").textContent = key;
   const list = viewer.querySelector("#dayEvents");
   list.replaceChildren();
@@ -111,13 +157,23 @@ function showDay(key, events) {
       line.textContent = value;
       article.append(line);
     }
+    const href = publicLink(item.link);
+    if (href) {
+      const link = document.createElement("a");
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = (item.link || href) + " ↗";
+      article.append(link);
+    }
+    if (item.authorUid && store.user() === item.authorUid) addOwnerActions(article, item, key);
     list.append(article);
   }
   viewer.querySelector("#dayAdd").onclick = () => {
     viewer.close();
     openEditor(key);
   };
-  viewer.showModal();
+  if (!viewer.open) viewer.showModal();
 }
 
 function renderMonth() {
@@ -180,6 +236,12 @@ function refreshCalendar() {
       items = data.sort((a, b) => a.start - b.start);
       status.textContent = "";
       renderMonth();
+      if (viewer.open) {
+        const start = dayStart(viewedDay);
+        const events = items.filter(item => item.start < start + dayMs && item.end > start);
+        if (events.length) showDay(viewedDay, events);
+        else viewer.close();
+      }
     }, () => { status.textContent = "공개 일정을 불러오지 못했습니다. 연결 상태와 읽기 권한을 확인해 주세요."; });
   }
   const next = new Date();

@@ -5,8 +5,10 @@ service cloud.firestore {
     match /calendarEvents/{eventId} {
       function validEvent() {
         let d = request.resource.data;
-        return d.keys().hasOnly(['title', 'start', 'end', 'allDay', 'location', 'description', 'authorUid', 'createdAt'])
-          && d.authorUid == request.auth.uid && d.createdAt == request.time
+        return d.keys().hasOnly(['title', 'start', 'end', 'allDay', 'location', 'description', 'authorUid', 'createdAt', 'link'])
+          && d.authorUid == request.auth.uid
+          && (!('link' in d) || (d.link is string && d.link.size() <= 2048
+            && (d.link == '' || d.link.matches('https?://[^ ]+'))))
           && d.title is string && d.title.size() <= 80 && d.title.matches('.*[^ ].*')
           && d.location is string && d.location.size() <= 120
           && d.description is string && d.description.size() <= 1000
@@ -16,7 +18,13 @@ service cloud.firestore {
             (d.start + 32400000) % 86400000 == 0 && (d.end + 32400000) % 86400000 == 0));
       }
       allow read: if true;
-      allow create: if request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com' && validEvent();
+      function signedIn() {
+        return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com';
+      }
+      allow create: if signedIn() && validEvent() && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() && resource.data.authorUid == request.auth.uid
+        && validEvent() && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if signedIn() && resource.data.authorUid == request.auth.uid;
     }
 
     match /alkQueue/waiting {

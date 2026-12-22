@@ -161,11 +161,16 @@ if (!firebaseConfigured) {
 			watch(start, end, show, fail) {
 				// One range field keeps the query on a built-in Firestore index.
 				return onSnapshot(query(events, where("end", ">", start)), { includeMetadataChanges: true }, snapshot => {
-					show(snapshot.docs.filter(row => !row.metadata.hasPendingWrites)
-						.map(row => row.data()).filter(item => item.start < end));
+					if (snapshot.metadata.hasPendingWrites) return;
+					show(snapshot.docs
+						.map(row => ({ ...row.data(), id: row.id })).filter(item => item.start < end));
 				}, fail);
 			},
-			save(item) {
+			remove(id) {
+				return deleteDoc(doc(events, id));
+			},
+			save(item, id) {
+				if (id) return updateDoc(doc(events, id), item);
 				return setDoc(doc(events), { ...item, authorUid: auth.currentUser.uid, createdAt: serverTimestamp() });
 			},
 		});
